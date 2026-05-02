@@ -1,0 +1,64 @@
+# ─── Secrets ─────────────────────────────────────────────────────────
+# Never commit these. .env.example is the safe template.
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
+frontend/.env
+frontend/.env.*
+!frontend/.env.example
+
+# ─── Python ──────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# Virtualenvs
+venv/
+.venv/
+backend/venv/
+backend/.venv/
+
+# ─── Node / Vite ─────────────────────────────────────────────────────
+node_modules/
+frontend/dist/
+frontend/.vite/
+frontend/.turbo/
+.npm/
+*.tsbuildinfo
+
+# ─── Generated runtime content (per-deployment, not source) ──────────
+backend/data-room/
+backend/investor-artefacts/
+backend/bp-sandbox/
+backend/bp_sandbox/
+
+# ─── Logs ────────────────────────────────────────────────────────────
+logs/
+*.log
+
+# ─── Editor / OS ─────────────────────────────────────────────────────
+.DS_Store
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+Thumbs.db
+
+# ─── Misc ────────────────────────────────────────────────────────────
+backend/*.xlsx
+*.pid
+*.seed
+*.tar.gz
+.cache/
