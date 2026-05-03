@@ -1,0 +1,51 @@
+# FastAPI and server
+fastapi>=0.109.0
+uvicorn[standard]>=0.27.0
+python-multipart>=0.0.9
+python-pptx>=1.0.0
+
+# Database - Neo4j only (no PostgreSQL for simplicity)
+neo4j>=5.15.0
+
+# Validation
+pydantic>=2.6.0
+pydantic-settings>=2.1.0
+
+# AI/ML
+openai>=1.12.0
+langchain>=0.1.0
+langgraph>=0.0.26
+langchain-openai>=0.0.5
+httpx>=0.26.0
+
+# Vector embeddings (optional)
+sentence-transformers>=2.2.0
+
+# Utilities
+python-dotenv>=1.0.0
+aiofiles>=23.2.0
+markdown>=3.5.0
+
+# BP Export — investor pack (Excel + Word + PDF)
+python-docx>=1.2.0
+openpyxl>=3.1.0
+weasyprint>=68.0  # PDF fallback when LibreOffice/soffice is unavailable
+
+# CopilotKit
+copilotkit>=0.1.0
+
+# Document and Data Extraction
+PyPDF2>=3.0.0
+pandas>=2.0.0
+pytesseract>=0.3.10
+Pillow>=10.0.0
+
+# Authentication & Security
+python-jose[cryptography]>=3.3.0
+passlib[bcrypt]>=1.7.4
+
+# Deep Agents Framework
+deepagents>=0.1.0
+
+# Email Validation
+pydantic[email]>=2.6.0
