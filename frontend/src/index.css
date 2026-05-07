@@ -1,0 +1,286 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ─── Design system tokens ─────────────────────────────────────
+   Linear / Vercel energy: monochrome neutrals + single accent.
+   Geist sans for body, Instrument Serif for editorial moments,
+   Geist Mono for numbers and code.
+   ──────────────────────────────────────────────────────────── */
+:root {
+  /* Type stacks */
+  --font-sans: 'Geist', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, monospace;
+  --font-serif: 'Instrument Serif', 'Times New Roman', serif;
+
+  /* Neutrals — warm-cool gray scale */
+  --c-bg: #ffffff;
+  --c-bg-subtle: #fafaf9;
+  --c-bg-muted: #f5f5f4;
+  --c-bg-elev: #ffffff;
+  --c-border: #e7e5e4;
+  --c-border-strong: #d6d3d1;
+  --c-text: #0c0a09;
+  --c-text-muted: #57534e;
+  --c-text-subtle: #78716c;
+  --c-text-faint: #a8a29e;
+
+  /* Accent — refined indigo, themable via data-accent on <html> */
+  --c-accent: #4f46e5;
+  --c-accent-hover: #4338ca;
+  --c-accent-soft: #eef2ff;
+  --c-accent-muted: #e0e7ff;
+  --c-accent-text: #3730a3;
+
+  /* Semantic */
+  --c-success: #15803d;
+  --c-success-soft: #f0fdf4;
+  --c-warn: #b45309;
+  --c-warn-soft: #fffbeb;
+  --c-danger: #b91c1c;
+  --c-danger-soft: #fef2f2;
+  --c-info: #1d4ed8;
+  --c-info-soft: #eff6ff;
+
+  /* Visibility tiers — load-bearing vocabulary, never re-color */
+  --c-private: #57534e;
+  --c-private-soft: #f5f5f4;
+  --c-followship: #1d4ed8;
+  --c-followship-soft: #eff6ff;
+  --c-public: #15803d;
+  --c-public-soft: #f0fdf4;
+
+  /* shadcn-bridge variables — bridge legacy `hsl(var(--*))` consumers
+     onto the new palette so we don't have to rewrite every shadcn primitive. */
+  --background: 0 0% 100%;
+  --foreground: 24 11% 3%;
+  --card: 0 0% 100%;
+  --card-foreground: 24 11% 3%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 24 11% 3%;
+  --primary: 24 11% 3%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 30 7% 95%;
+  --secondary-foreground: 24 11% 3%;
+  --muted: 30 7% 95%;
+  --muted-foreground: 25 5% 33%;
+  --accent-h: 30 7% 95%;
+  --accent-foreground: 24 11% 3%;
+  --destructive: 0 72% 41%;
+  --destructive-foreground: 0 0% 100%;
+  --border-h: 30 9% 89%;
+  --input: 30 9% 83%;
+  --ring: 244 75% 59%;
+  --radius: 0.5rem;
+}
+
+/* Alternate accent palettes — set `data-accent="<name>"` on <html> to switch */
+html[data-accent='ink']      { --c-accent: #0a0a0a; --c-accent-hover: #000; --c-accent-soft: #f5f5f4; --c-accent-muted: #e7e5e4; --c-accent-text: #1c1917; }
+html[data-accent='forest']   { --c-accent: #15803d; --c-accent-hover: #14532d; --c-accent-soft: #f0fdf4; --c-accent-muted: #dcfce7; --c-accent-text: #14532d; }
+html[data-accent='ochre']    { --c-accent: #b45309; --c-accent-hover: #92400e; --c-accent-soft: #fffbeb; --c-accent-muted: #fef3c7; --c-accent-text: #78350f; }
+html[data-accent='magenta']  { --c-accent: #be185d; --c-accent-hover: #9d174d; --c-accent-soft: #fdf2f8; --c-accent-muted: #fce7f3; --c-accent-text: #831843; }
+
+/* ─── Base ───────────────────────────────────────────────────── */
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+html { background: var(--c-bg); }
+
+body {
+  font-family: var(--font-sans);
+  color: var(--c-text);
+  background: var(--c-bg);
+  font-feature-settings: "ss01", "cv11";
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+::selection { background: var(--c-accent-muted); color: var(--c-accent-text); }
+:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 2px; }
+
+/* ─── Editorial utilities ─────────────────────────────────────── */
+@layer utilities {
+  .font-serif-italic { font-family: var(--font-serif); font-style: italic; font-weight: 400; }
+
+  .tracking-widest-em {
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+  }
+
+  /* Hero / display text */
+  .hero-display {
+    font-family: var(--font-serif);
+    font-weight: 400;
+    letter-spacing: -0.02em;
+    line-height: 1.02;
+  }
+
+  /* 44px serif numbers used in stat blocks */
+  .stat-num {
+    font-family: var(--font-serif);
+    font-size: 44px;
+    line-height: 1;
+    letter-spacing: -0.02em;
+    font-weight: 400;
+  }
+
+  /* 1px accent rule used as a section indicator */
+  .accent-bar {
+    background: var(--c-accent);
+    height: 2px;
+    width: 32px;
+    display: inline-block;
+    vertical-align: middle;
+    border-radius: 2px;
+  }
+
+  /* Logo lockup — squircle + serif "b" + accent dot in the corner */
+  .logo-mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    background: var(--c-text);
+    color: var(--c-bg);
+    font-family: var(--font-serif);
+    font-style: italic;
+    font-weight: 400;
+    font-size: 18px;
+    line-height: 1;
+    position: relative;
+  }
+  .logo-mark::after {
+    content: '';
+    position: absolute;
+    right: -2px;
+    bottom: -2px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--c-accent);
+    border: 2px solid var(--c-bg);
+  }
+
+  /* Marketing page background patterns */
+  .bg-grid-soft {
+    background-image:
+      linear-gradient(to right, rgba(0, 0, 0, 0.025) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(0, 0, 0, 0.025) 1px, transparent 1px);
+    background-size: 32px 32px;
+  }
+  .bg-dot-soft {
+    background-image: radial-gradient(circle, rgba(0, 0, 0, 0.08) 1px, transparent 1px);
+    background-size: 18px 18px;
+  }
+
+  /* Thin scrollbar for sidebars / chat panels */
+  .thin-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
+  .thin-scroll::-webkit-scrollbar-thumb { background: var(--c-border); border-radius: 4px; }
+  .thin-scroll::-webkit-scrollbar-thumb:hover { background: var(--c-border-strong); }
+
+  /* Save-state shimmer */
+  .shimmer {
+    background: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.04) 50%, transparent 100%);
+    background-size: 200% 100%;
+    animation: shimmer 2s linear infinite;
+  }
+
+  /* kbd badge */
+  .kbd {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 18px;
+    min-width: 18px;
+    padding: 0 5px;
+    border-radius: 4px;
+    background: var(--c-bg-muted);
+    border: 1px solid var(--c-border);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--c-text-muted);
+    line-height: 1;
+  }
+}
+
+/* ─── Component recipes ──────────────────────────────────────── */
+@layer components {
+  /* Pills / chips — used widely (visibility, status, neutral tags) */
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 18px;
+    border: 1px solid transparent;
+    white-space: nowrap;
+  }
+  .pill-neutral { background: var(--c-bg-muted); color: var(--c-text-muted); border-color: var(--c-border); }
+  .pill-accent { background: var(--c-accent-soft); color: var(--c-accent-text); }
+  .pill-success { background: var(--c-success-soft); color: var(--c-success); }
+  .pill-warn { background: var(--c-warn-soft); color: var(--c-warn); }
+  .pill-danger { background: var(--c-danger-soft); color: var(--c-danger); }
+  .pill-info { background: var(--c-info-soft); color: var(--c-info); }
+
+  /* Visibility pills — never re-color these */
+  .pill-private { background: var(--c-private-soft); color: var(--c-private); }
+  .pill-followship { background: var(--c-followship-soft); color: var(--c-followship); }
+  .pill-public { background: var(--c-public-soft); color: var(--c-public); }
+}
+
+/* ─── Markdown renderer (pre-existing) ───────────────────────── */
+.markdown-renderer .contains-task-list {
+  list-style: none;
+  padding-left: 0;
+}
+.markdown-renderer .task-list-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+/* ─── CopilotKit overrides ─────────────────────────────────────────
+   Hide the default "Powered by CopilotKit" footer label (renders as a
+   small floating badge under the input) — we surface attribution as a
+   slim chip in each chat sidebar's header instead.
+
+   PoweredByTag.tsx renders <div><p class="poweredBy">...</p></div>, so we
+   need to collapse BOTH the <p> and its wrapping <div>, otherwise the
+   <div> still reserves vertical space and the input area gets pushed
+   down (which the user perceives as "the diamond is hiding the chat"). */
+.poweredBy,
+.poweredByContainer .poweredBy,
+.copilotKitInputContainer.poweredByContainer > div:has(> .poweredBy) {
+  display: none !important;
+  height: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  visibility: hidden !important;
+}
+.copilotKitInputContainer.poweredByContainer {
+  padding-bottom: 0 !important;
+}
+
+/* Hide the floating draggable CopilotKit web inspector on localhost.
+   It's a Lit custom element that mounts itself as a "balloon" you can
+   drag around — useful for the demo, distracting in our app. */
+copilot-kit-web-inspector,
+[data-copilot-kit-web-inspector] {
+  display: none !important;
+}
+
+/* highlight.js (GitHub Dark) */
+.hljs { color: #c9d1d9; background: #0d1117; }
+.hljs-keyword, .hljs-selector-tag { color: #ff7b72; }
+.hljs-string, .hljs-attr { color: #a5d6ff; }
+.hljs-number, .hljs-literal { color: #79c0ff; }
+.hljs-comment { color: #8b949e; }
+.hljs-title, .hljs-function { color: #d2a8ff; }
+.hljs-built_in { color: #ffa657; }
+.hljs-type { color: #7ee787; }
