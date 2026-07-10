@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Capstone Description — BP Agent Studio</title>
+<style>
+  @page {
+    size: A4;
+    margin: 2.2cm 2cm;
+    @bottom-center { content: counter(page); font-family: Arial, Helvetica, sans-serif; font-size: 9pt; color: #888; }
+  }
+  body { font-family: Arial, Helvetica, sans-serif; font-size: 10.5pt; line-height: 1.45; color: #202124; }
+  h1.title { text-align: center; font-size: 22pt; font-weight: 400; margin: 0 0 4pt 0; }
+  p.student { text-align: center; color: #757575; font-size: 12pt; margin: 0 0 24pt 0; }
+  h2 { font-size: 15pt; font-weight: 400; margin: 20pt 0 6pt 0; color: #111; }
+  h3 { font-size: 12pt; font-weight: 600; margin: 14pt 0 4pt 0; color: #111; }
+  h4 { font-size: 10.5pt; font-weight: 600; margin: 12pt 0 3pt 0; color: #444; }
+  p { margin: 4pt 0 8pt 0; text-align: justify; }
+  ul { margin: 4pt 0 8pt 0; padding-left: 18pt; }
+  li { margin-bottom: 3pt; text-align: justify; }
+  a { color: #1a56a8; text-decoration: none; }
+  code { font-family: "DejaVu Sans Mono", monospace; font-size: 9pt; background: #f3f3f3; padding: 0 2pt; }
+  table { border-collapse: collapse; width: 100%; margin: 6pt 0 10pt 0; font-size: 9.5pt; }
+  th, td { border: 1px solid #bbb; padding: 4pt 6pt; text-align: left; vertical-align: top; }
+  th { background: #f0f0f0; font-weight: 600; }
+  .advisor { font-size: 12pt; margin: 0 0 18pt 0; }
+  .note { color: #555; font-style: italic; }
+</style>
+</head>
+<body>
+
+<h1 class="title">BP Agent Studio: A Multi-Agent AI Platform for Business-Plan Generation and Investment Analysis</h1>
+<p class="student">Haythem Ben Jbara and David Kraljic</p>
+
+<p class="advisor"><strong>Advisor:</strong> —</p>
+
+<h2>Problem statement</h2>
+<p>Writing an investor-ready business plan is a slow, expertise-heavy process: founders must structure a narrative across many sections (problem, market, product, team, financials, ask), ground every claim in verifiable market data, and keep the document consistent as it evolves. On the other side, investors face the symmetric problem: they receive large volumes of heterogeneous business plans and must screen, audit, fact-check and compare them under time pressure.</p>
+<p>This capstone builds <strong>BP Agent Studio</strong>, an AI-native platform that addresses both sides of this workflow with three cooperating LLM "Deep Agents": (1) an <strong>entrepreneur agent</strong> that co-authors a structured business plan (8 tabs × N markdown cards stored in a Neo4j graph) with human-in-the-loop (HITL) approval of every write, integrated web/market research, and a Data Room for source documents; (2) an <strong>investor agent</strong> that provides read-only analysis of visible plans — structured audits (0–10 scores across 8 axes), adversarial "challenge" bear cases, claim-level fact-checking against live web search, deterministic investment-memo (DOCX) and deal-scorecard (XLSX) generation, and hybrid RAG search over the plan corpus; (3) an <strong>admin agent</strong> that governs the tag vocabulary used for discovery (promoting, merging and organising proposed tags into a hierarchical master taxonomy). The research problem is whether a tool-using, graph-grounded multi-agent architecture measurably outperforms single-prompt LLM generation and plain vector retrieval on quality, factual grounding and retrieval relevance.</p>
+
+<h2>Relevance</h2>
+<p>The solution is relevant to (a) <strong>early-stage founders</strong>, who typically lack the time, writing experience or consulting budget to produce a rigorous plan; (b) <strong>angel investors, VC analysts and accelerator screeners</strong>, whose deal-screening work (reading, summarising, red-flagging, memo writing) is highly repetitive and directly automatable; (c) <strong>incubators and entrepreneurship programs</strong> that must coach many founders at once with a consistent methodology; and (d) as a research artefact, to the growing literature on <strong>agentic LLM systems</strong> — it is a realistic end-to-end case study of tool calling, HITL interrupts, graph-backed agent memory, and hybrid symbolic + vector retrieval.</p>
+<p>The topic is timely: 2024–2026 agent frameworks (LangGraph, Deep Agents, AG-UI/CopilotKit) have made multi-step, tool-using agents practical, but there is still little evidence about how much the added machinery (structured storage, HITL, RAG with tag governance, fact-checking) actually improves output quality over a plain chat model. This project provides such a comparison on a concrete, economically meaningful task.</p>
+
+<h2>Input and output</h2>
+<p>The system works with several data contents and formats:</p>
+<ul>
+  <li><strong>Natural-language chat</strong> (input): multi-turn user messages, typically 10–500 tokens per turn, streamed over SSE using the CopilotKit/AG-UI event protocol (JSON events: <code>RUN_STARTED</code>, <code>TEXT_MESSAGE_*</code>, <code>STATE_SNAPSHOT</code>, tool-call and HITL-interrupt events).</li>
+  <li><strong>Business-plan content</strong> (input/output): Markdown documents organised as a graph — a plan has 8 tabs, each tab holds ordered cards of 100–1,500 words of GitHub-flavoured Markdown, persisted as Neo4j nodes (<code>Entrepreneur → BusinessPlan → Tab → Card</code>) with tag edges into a 6-namespace taxonomy (stage, sector, business model, region, raise size, customer).</li>
+  <li><strong>Data-Room documents</strong> (input): user-uploaded PDFs (pitch decks, market reports, typically 1–50 pages), Excel financial models (<code>.xlsx</code>), and plain-text/Markdown research notes; PDFs are text-extracted (PyPDF2 + OCR fallback via pytesseract).</li>
+  <li><strong>Web-search results</strong> (input): JSON results from Kimi's native <code>$web_search</code> and the Tavily API (title, URL, snippet), used for market research and fact-checking with per-actor daily budgets.</li>
+  <li><strong>Embeddings</strong> (internal): 384-dimensional float vectors per card (sentence-transformers <code>all-MiniLM-L6-v2</code>), stored in a Neo4j native cosine vector index.</li>
+  <li><strong>Generated artefacts</strong> (output): one-page investment memos as <code>.docx</code>, weighted deal scorecards as single-sheet <code>.xlsx</code> with formulas, full plan exports as PDF (WeasyPrint), plus structured JSON audit reports (per-axis 0–10 scores, verdict, follow-up questions) and fact-check reports (claim → verified/disputed/unverifiable + source URLs).</li>
+</ul>
+
+<h2>Metrics</h2>
+<p>Because the task is generative, evaluation combines standard retrieval metrics with rubric-based LLM/human judging:</p>
+<ul>
+  <li><strong>BP quality score (0–10, LLM-as-a-judge + human rubric):</strong> generated plans are scored on an 8-axis rubric (problem severity, market sizing, moat, team, go-to-market, unit economics, traction/financials, coherence of the ask) by a judge LLM different from the generator, calibrated against human ratings on a subset (agreement measured with Spearman ρ; target ρ ≥ 0.6, in line with published LLM-judge agreement levels). Target: main system ≥ +1.5 points average over the single-prompt baseline.</li>
+  <li><strong>Factual grounding — claim verification precision:</strong> share of externally checkable claims (market sizes, competitor facts, regulatory statements) in generated plans that the fact-check pipeline confirms with a source URL. Target ≥ 80% for the agentic system vs. an expected 50–60% for the no-retrieval baseline (hallucinated figures are a well-documented failure of one-shot generation).</li>
+  <li><strong>Retrieval quality of the investor RAG search:</strong> Precision@5, Recall@10 and MRR of the hybrid pipeline (tag filter → hierarchy expansion → vector search → LLM rerank) against a labelled set of query→relevant-plan pairs. Target: Precision@5 ≥ 0.7 and ≥ +15 pp over pure vector similarity — achievable because tag filtering removes whole categories of false positives before ranking.</li>
+  <li><strong>Tag-governance accuracy:</strong> accuracy of the admin agent's promote / merge / skip decisions against human-adjudicated ground truth on the pending-tag queue; target ≥ 85% (the decision rule is anchored on embedding similarity thresholds, which makes the easy majority of cases near-deterministic).</li>
+  <li><strong>Task success and reliability of the agent loop:</strong> fraction of scripted multi-turn scenarios completed without tool-call errors, plus mean tool calls, HITL interventions and wall-clock latency per turn (collected by the existing <code>test_agent_quality.py</code> harness). Target ≥ 90% scenario success.</li>
+</ul>
+<p>These values are realistic because each component is measured where it is strong: retrieval targets follow published hybrid-RAG gains, and the grounding target reflects that every quantitative claim in the agentic pipeline passes through an explicit web-search step before being written.</p>
+
+<h2>Data</h2>
+<p>There is no single off-the-shelf dataset for "business plan generation", so the evaluation data is assembled from three sources:</p>
+<ul>
+  <li><strong>Synthetic startup scenario suite (self-built):</strong> ~30–50 founder scenarios (company idea, stage, sector, target market, constraints) spanning the 6 tag namespaces. Each object is a scenario brief (200–400 words) plus a scripted multi-turn conversation; the agent runs produce full plans (8 tabs, ~15–40 cards, 3,000–15,000 words each) that form the corpus for quality judging, fact-checking and RAG evaluation. The suite is deliberately balanced across sectors and stages to avoid the tech/SaaS bias typical of startup corpora.</li>
+  <li><strong>Public startup descriptions (grounding & retrieval corpus):</strong> the Crunchbase startup-investments snapshot on Kaggle (~54,000 companies; an object is one company with name, category, market, funding rounds, amounts, status, short description of 10–60 words). Used to seed realistic company profiles for retrieval queries and to sanity-check market/competitor facts. Known traits: strong US/tech over-representation and a snapshot cut-off, which is acknowledged and why live web search remains the primary fact source.</li>
+  <li><strong>Live web-search results:</strong> Tavily / Kimi <code>$web_search</code> responses gathered at run time (title, URL, snippet); these are logged so fact-check verdicts are reproducible for grading.</li>
+</ul>
+
+<h3>Links to datasets</h3>
+<ul>
+  <li>Startup Investments (Crunchbase) — <a href="https://www.kaggle.com/datasets/arindam235/startup-investments-crunchbase">https://www.kaggle.com/datasets/arindam235/startup-investments-crunchbase</a></li>
+  <li>Synthetic scenario suite &amp; generated-plan corpus — produced by this project and published in the code repository (<code>backend/test_agent_quality.py</code> scenarios + exported plans).</li>
+</ul>
+
+<h2>Validation</h2>
+<p>Validation is component-wise, since the system has generative and retrieval parts:</p>
+<ul>
+  <li><strong>Generation quality:</strong> the scenario suite is split ~30% development / 70% held-out test. Prompts, tool descriptions and agent instructions are tuned only on the development scenarios; reported rubric scores come exclusively from held-out scenarios. Each held-out scenario is run for both baseline and main system (paired design), and score differences are tested with a paired Wilcoxon signed-rank test.</li>
+  <li><strong>Judge validation:</strong> a ~20% subsample of judged plans is independently rated by humans on the same rubric; LLM-judge / human agreement (Spearman ρ) is reported, and if agreement is poor the affected axes are re-judged by humans.</li>
+  <li><strong>Retrieval:</strong> the labelled query→plan relevance set is evaluated with 5-fold cross-validation over queries (folds only affect any tuned parameters such as rerank cut-offs; embeddings are frozen pre-trained MiniLM, so leakage risk is minimal).</li>
+  <li><strong>Tag governance:</strong> the pending-tag queue is labelled by a human once, then split 50/50 into a threshold-tuning half and a test half for the promote/merge/skip decision rule.</li>
+</ul>
+
+<h2>Solutions overview</h2>
+
+<h3>ReAct: Synergizing Reasoning and Acting in Language Models (Yao et al., 2023)</h3>
+<p>The foundational pattern for tool-using agents: the model interleaves reasoning traces with actions (tool calls) and observations. All three Deep Agents in this project are ReAct-style loops implemented on LangGraph. <a href="https://arxiv.org/abs/2210.03629">arxiv.org/abs/2210.03629</a></p>
+
+<h3>Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks (Lewis et al., 2020)</h3>
+<p>Introduced RAG — conditioning generation on retrieved documents to reduce hallucination. The investor search pipeline extends the plain dense-retrieval recipe with symbolic tag filtering, taxonomy expansion and LLM reranking, and plain RAG serves as the retrieval baseline. <a href="https://arxiv.org/abs/2005.11401">arxiv.org/abs/2005.11401</a></p>
+
+<h3>From Local to Global: A GraphRAG Approach to Query-Focused Summarization (Edge et al., Microsoft, 2024)</h3>
+<p>Demonstrates that structuring the corpus as a graph (entities + communities) improves retrieval and summarisation over flat vector stores. This motivates the project's graph-native design: plans, tabs, cards, tags and tag hierarchies live in Neo4j, and retrieval intersects graph traversal with a native vector index. <a href="https://arxiv.org/abs/2404.16130">arxiv.org/abs/2404.16130</a></p>
+
+<h3>Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena (Zheng et al., 2023)</h3>
+<p>Establishes methodology and known biases for using strong LLMs as evaluators of open-ended generation, including agreement rates with human raters. The 8-axis rubric judging and the human-calibration step in this project follow this methodology. <a href="https://arxiv.org/abs/2306.05685">arxiv.org/abs/2306.05685</a></p>
+
+<h3>Sentence-BERT: Sentence Embeddings using Siamese BERT-Networks (Reimers &amp; Gurevych, 2019)</h3>
+<p>The sentence-transformers framework whose <code>all-MiniLM-L6-v2</code> model (384-dim) provides card embeddings for the Neo4j vector index and the similarity signal in tag-merge decisions. <a href="https://arxiv.org/abs/1908.10084">arxiv.org/abs/1908.10084</a></p>
+
+<h3>LangGraph / Deep Agents (LangChain, 2024–2025)</h3>
+<p>The orchestration framework used for stateful agent graphs: checkpointed multi-turn state, HITL interrupts, and pluggable storage backends. This project contributes a custom Neo4j storage backend that maps agent file operations onto Tab/Card graph nodes. <a href="https://github.com/langchain-ai/deepagents">github.com/langchain-ai/deepagents</a></p>
+
+<h3>AG-UI / CopilotKit (2025)</h3>
+<p>An open protocol and React toolkit for streaming agent↔user interaction (SSE event stream, generative UI for tool results, HITL approval widgets); used for the entire frontend chat and approval experience. <a href="https://github.com/ag-ui-protocol/ag-ui">github.com/ag-ui-protocol/ag-ui</a></p>
+
+<h2>Experiments</h2>
+
+<h3>Baseline</h3>
+<p>Two low-effort baselines, one per sub-problem:</p>
+<ul>
+  <li><strong>Generation baseline — single-prompt LLM:</strong> the same base model (Kimi K2.6, temperature 0.6) given one carefully written prompt containing the scenario brief and the 8-tab outline, generating the full business plan in a single pass — no tools, no web search, no HITL, no graph storage. This is what a founder gets by pasting a template prompt into a chat UI, so it is the honest competitor.</li>
+  <li><strong>Retrieval baseline — pure vector search:</strong> cosine similarity between the MiniLM query embedding and card embeddings, top-k by score, with no tag filtering, hierarchy expansion or LLM reranking.</li>
+</ul>
+
+<h4>Baseline metrics and results</h4>
+<p class="note">To be measured in the experiment phase (this document is the project description). Planned reporting: mean 8-axis rubric score and claim-verification precision for the single-prompt baseline on the held-out scenarios; Precision@5 / Recall@10 / MRR for pure vector search on the labelled query set. Expected ranges based on pilot runs and the cited literature: rubric ≈ 5–6/10, claim precision ≈ 50–60%, Precision@5 ≈ 0.5.</p>
+
+<h3>Main model</h3>
+<p>The main solution is the full multi-agent system:</p>
+<ul>
+  <li><strong>Entrepreneur Deep Agent</strong> (Kimi K2.6 via Moonshot's OpenAI-compatible API, LangGraph + Deep Agents): ReAct loop with ~20 tools — graph-backed file operations (<code>write_file</code>/<code>edit_file</code> mapped to Neo4j cards), Data-Room document management, market/competitor/pricing research via web search, and HITL tools (<code>ask_user_choice</code>, <code>confirm_action</code>, <code>confirm_assumptions</code>) that interrupt the graph and render approval UI in the frontend. A checkpointer preserves state across interrupts.</li>
+  <li><strong>Investor Deep Agent</strong> (same base model, read-only): visibility-gated plan reading, <code>audit_bp</code> (8-axis 0–10 scoring), <code>challenge_bp</code> (adversarial bear case), <code>fact_check_bp</code> (claim extraction → web verification → URL-attributed verdicts), <code>summarize_bp</code>, and deterministic template transforms to DOCX memos and XLSX scorecards.</li>
+  <li><strong>Hybrid RAG pipeline:</strong> LLM query parsing into tag filters + residual text → tag resolution against the master taxonomy → hierarchy expansion (<code>CHILD_OF</code> descendants) → graph match of tagged plans → visibility intersection → scoring → optional LLM rerank to a 0–10 fit score with rationale.</li>
+  <li><strong>Admin tag-governance agent:</strong> embedding-similarity-anchored promote/merge/skip decisions over the proposed-tag queue, keeping the taxonomy that the RAG pipeline depends on clean.</li>
+</ul>
+
+<h4>Main model metrics and results</h4>
+<p class="note">To be measured on the same held-out scenarios and query set as the baselines, with paired statistical comparison. Targets (motivation in the Metrics section): rubric ≥ +1.5 over baseline, claim-verification precision ≥ 80%, Precision@5 ≥ 0.7 (≥ +15 pp over pure vector search), tag-decision accuracy ≥ 85%, scenario success ≥ 90%.</p>
+
+<h3>Code repository</h3>
+<p><a href="https://github.com/benjbara-abedhamid/BP-Generation-Platform">https://github.com/benjbara-abedhamid/BP-Generation-Platform</a> <span class="note">(currently a private development repository; it will be opened or shared with reviewers for grading)</span></p>
+
+<h2>Usage</h2>
+<p>The solution is a self-hostable web service: a FastAPI backend (REST + SSE endpoints under <code>/api/v1</code>, JWT authentication, role-based access for entrepreneur/investor/admin) in front of a Neo4j database, and a React 18 + TypeScript single-page app with a CopilotKit chat sidebar. A founder signs in, chats with the entrepreneur agent, approves or edits each proposed card through HITL dialogs, and watches the plan build up tab by tab; an investor signs in, searches the corpus in natural language, opens visible plans, and triggers audits, fact-checks, memos and scorecards from the same chat interface.</p>
+<p>Working results are stored and exchanged in durable formats: the plan itself lives as Markdown cards in the Neo4j graph (exportable to PDF via WeasyPrint), investor artefacts are generated as standard office files — one-page investment memos as <code>.docx</code> and weighted deal scorecards as <code>.xlsx</code> with live formulas — and audit/fact-check reports are returned as structured JSON and rendered in the UI. All artefacts are linked in the graph to the plan they derive from (<code>DERIVED_FROM</code>), giving a full provenance trail.</p>
+
+</body>
+</html>
