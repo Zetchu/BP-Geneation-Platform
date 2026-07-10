@@ -135,7 +135,7 @@
 <p class="note">To be measured on the same held-out scenarios and query set as the baselines, with paired statistical comparison. Targets (motivation in the Metrics section): rubric ≥ +1.5 over baseline, claim-verification precision ≥ 80%, Precision@5 ≥ 0.7 (≥ +15 pp over pure vector search), tag-decision accuracy ≥ 85%, scenario success ≥ 90%.</p>
 
 <h3>Code repository</h3>
-<p><a href="https://github.com/benjbara-abedhamid/BP-Generation-Platform">https://github.com/benjbara-abedhamid/BP-Generation-Platform</a> <span class="note">(currently a private development repository; it will be opened or shared with reviewers for grading)</span></p>
+<p><a href="https://github.com/Zetchu/BP-Geneation-Platform">https://github.com/Zetchu/BP-Geneation-Platform</a></p>
 
 <h2>Usage</h2>
 <p>The solution is a self-hostable web service: a FastAPI backend (REST + SSE endpoints under <code>/api/v1</code>, JWT authentication, role-based access for entrepreneur/investor/admin) in front of a Neo4j database, and a React 18 + TypeScript single-page app with a CopilotKit chat sidebar. A founder signs in, chats with the entrepreneur agent, approves or edits each proposed card through HITL dialogs, and watches the plan build up tab by tab; an investor signs in, searches the corpus in natural language, opens visible plans, and triggers audits, fact-checks, memos and scorecards from the same chat interface.</p>
