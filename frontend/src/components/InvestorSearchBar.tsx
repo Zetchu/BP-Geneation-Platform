@@ -28,6 +28,7 @@ import {
   type SavedSearch,
 } from '../services/investorApi';
 import { toast } from './Toast';
+import { confirmDialog } from './ConfirmDialog';
 
 interface Props {
   investorId: string;
@@ -94,7 +95,7 @@ export function InvestorSearchBar({ investorId }: Props) {
   };
 
   const removeSaved = async (s: SavedSearch) => {
-    if (!confirm(`Delete saved search "${s.name}"?`)) return;
+    if (!(await confirmDialog({ title: `Delete saved search "${s.name}"?`, destructive: true }))) return;
     try {
       await deleteSavedSearch(investorId, s.id);
       setSaved((p) => p.filter((x) => x.id !== s.id));

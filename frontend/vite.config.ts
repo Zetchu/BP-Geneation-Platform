@@ -2,6 +2,11 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import path from 'path'
 
+// Backend port must match start.sh's BACKEND_PORT (8001 by default — a
+// non-default port chosen to avoid colliding with other local projects).
+// Override with BACKEND_PORT=... when launching Vite if the backend moves.
+const BACKEND_PORT = process.env.BACKEND_PORT || '8001'
+
 export default defineConfig({
   plugins: [react()],
   define: {
@@ -30,11 +35,11 @@ export default defineConfig({
       '.ngrok.io',              // ngrok legacy
     ],
     proxy: {
-      // All API requests + WebSocket go through Vite → backend on :8001.
+      // All API requests + WebSocket go through Vite → backend on :$BACKEND_PORT.
       // Keeping everything on one port simplifies external exposure
       // (one port to forward / one tunnel to set up).
       '/api': {
-        target: 'http://127.0.0.1:8001',
+        target: `http://127.0.0.1:${BACKEND_PORT}`,
         changeOrigin: true,
         secure: false,
         ws: true,                // proxy WebSocket upgrades for /api/v1/ws

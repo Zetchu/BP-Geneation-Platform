@@ -81,14 +81,14 @@ export function InvestorWorkspacePage() {
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <Loader2 className="w-8 h-8 animate-spin text-emerald-700" />
+        <Loader2 className="w-8 h-8 animate-spin text-accent" />
       </div>
     );
   }
 
   if (!investor) {
     return (
-      <div className="min-h-screen flex items-center justify-center text-gray-500">
+      <div className="min-h-screen flex items-center justify-center text-ink-muted">
         Investor not found.
       </div>
     );
@@ -169,7 +169,7 @@ export function InvestorWorkspacePage() {
         {investorId && <InvestorSearchBar investorId={investorId} />}
 
         {/* Tabs */}
-        <div className="bg-white rounded-xl border overflow-hidden mb-4">
+        <div className="bg-bg rounded-xl border border-border overflow-hidden mb-4">
           <div className="flex items-center border-b">
             <TabBtn
               active={tab === 'entrepreneurs'}
@@ -196,19 +196,19 @@ export function InvestorWorkspacePage() {
             />
           </div>
           {/* Local filter */}
-          <div className="px-3 py-2 flex items-center gap-2 text-gray-400 border-b border-gray-100">
+          <div className="px-3 py-2 flex items-center gap-2 text-ink-faint border-b border-border">
             <Filter className="w-4 h-4" />
             <input
               type="text"
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
               placeholder="Filter this tab…"
-              className="flex-1 outline-none bg-transparent text-xs placeholder-gray-400"
+              className="flex-1 outline-none bg-transparent text-xs placeholder:text-ink-faint"
             />
             {filter && (
               <button
                 onClick={() => setFilter('')}
-                className="text-xs text-gray-400 hover:text-gray-700"
+                className="text-xs text-ink-faint hover:text-ink"
               >
                 Clear
               </button>
@@ -277,21 +277,21 @@ function TabBtn({
       onClick={onClick}
       className={`flex-1 flex items-center justify-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-colors ${
         active
-          ? 'text-emerald-700 border-emerald-700 bg-emerald-50/50'
-          : 'text-gray-600 border-transparent hover:bg-gray-50'
+          ? 'text-accent-text border-accent bg-accent-soft/50'
+          : 'text-ink-muted border-transparent hover:bg-bg-subtle'
       }`}
     >
       {icon}
       {label}
       <span
         className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${
-          active ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-100 text-gray-500'
+          active ? 'bg-accent-muted text-accent-text' : 'bg-bg-muted text-ink-muted'
         }`}
       >
         {count}
       </span>
       {highlight && (highlightBadge ?? 0) > 0 && (
-        <span className="text-[10px] font-bold bg-amber-200 text-amber-800 px-1.5 py-0.5 rounded-full">
+        <span className="text-[10px] font-bold bg-warn-soft text-warn px-1.5 py-0.5 rounded-full">
           {highlightBadge}
         </span>
       )}
@@ -313,7 +313,7 @@ function EntrepreneursTab({
   if (items.length === 0) {
     return (
       <EmptyState
-        icon={<Search className="w-10 h-10 text-gray-300" />}
+        icon={<Search className="w-10 h-10 text-ink-faint" />}
         title={
           hasFilter
             ? 'No entrepreneurs match your filter.'
@@ -351,7 +351,7 @@ function BPsTab({
     if (hasFilter) {
       return (
         <EmptyState
-          icon={<Search className="w-10 h-10 text-gray-300" />}
+          icon={<Search className="w-10 h-10 text-ink-faint" />}
           title="No BPs match your filter."
           body={`(${allCount} total)`}
         />
@@ -359,7 +359,7 @@ function BPsTab({
     }
     return (
       <EmptyState
-        icon={<Lock className="w-10 h-10 text-gray-300" />}
+        icon={<Lock className="w-10 h-10 text-ink-faint" />}
         title="No business plans visible to you yet"
         body="Public-tier BPs appear here automatically. To see followship-tier BPs, follow the entrepreneur or accept their invite."
       />
@@ -389,7 +389,7 @@ function FollowingTab({
     if (hasFilter) {
       return (
         <EmptyState
-          icon={<Search className="w-10 h-10 text-gray-300" />}
+          icon={<Search className="w-10 h-10 text-ink-faint" />}
           title="No follows match your filter."
           body={`(${allCount} total)`}
         />
@@ -397,26 +397,26 @@ function FollowingTab({
     }
     return (
       <EmptyState
-        icon={<UsersRound className="w-10 h-10 text-gray-300" />}
+        icon={<UsersRound className="w-10 h-10 text-ink-faint" />}
         title="You're not following anyone yet"
         body="Open an entrepreneur's profile from the Entrepreneurs tab to follow them."
       />
     );
   }
   return (
-    <div className="bg-white border rounded-xl divide-y overflow-hidden">
+    <div className="bg-bg border border-border rounded-xl divide-y overflow-hidden">
       {items.map((f) => (
         <button
           key={f.entrepreneur_id}
           onClick={() => onOpenEnt(f.entrepreneur_id)}
-          className="w-full px-4 py-3 flex items-center justify-between hover:bg-gray-50 text-left"
+          className="w-full px-4 py-3 flex items-center justify-between hover:bg-bg-subtle text-left"
         >
           <div className="min-w-0">
-            <div className="text-sm font-medium text-gray-900 truncate">
+            <div className="text-sm font-medium text-ink truncate">
               {f.entrepreneur_name}
             </div>
             {f.company && (
-              <div className="text-xs text-gray-500 truncate">{f.company}</div>
+              <div className="text-xs text-ink-muted truncate">{f.company}</div>
             )}
           </div>
           <FollowStatusBadge status={f.status} source={f.source} />
@@ -430,27 +430,27 @@ function BPCard({ bp, onClick }: { bp: VisibleBP; onClick: () => void }) {
   return (
     <button
       onClick={onClick}
-      className="bg-white rounded-xl shadow-sm border hover:shadow-md hover:border-emerald-200 transition-all p-4 text-left group"
+      className="bg-bg rounded-xl shadow-sm border border-border hover:shadow-md hover:border-accent-muted transition-all p-4 text-left group"
     >
       <div className="flex items-start justify-between gap-3 mb-2">
         <div className="min-w-0 flex-1">
-          <h3 className="text-base font-semibold text-gray-900 truncate group-hover:text-emerald-700 transition-colors">
+          <h3 className="text-base font-semibold text-ink truncate group-hover:text-accent-text transition-colors">
             {bp.title}
           </h3>
-          <div className="text-xs text-gray-500 truncate mt-0.5">
+          <div className="text-xs text-ink-muted truncate mt-0.5">
             {bp.entrepreneur_name}
             {bp.company && <> · {bp.company}</>}
           </div>
         </div>
-        <ArrowRight className="w-4 h-4 text-gray-300 group-hover:text-emerald-700 shrink-0 mt-1 transition-colors" />
+        <ArrowRight className="w-4 h-4 text-ink-faint group-hover:text-accent-text shrink-0 mt-1 transition-colors" />
       </div>
-      <div className="flex items-center gap-2 text-[11px] text-gray-500 mt-2">
+      <div className="flex items-center gap-2 text-[11px] text-ink-muted mt-2">
         <VisibilityBadge tier={bp.visibility} />
         {bp.industry && (
-          <span className="bg-gray-100 px-2 py-0.5 rounded-full">{bp.industry}</span>
+          <span className="bg-bg-muted px-2 py-0.5 rounded-full">{bp.industry}</span>
         )}
         {bp.updated_at && (
-          <span className="ml-auto flex items-center gap-1 text-gray-400">
+          <span className="ml-auto flex items-center gap-1 text-ink-faint">
             <Clock className="w-3 h-3" />
             {new Date(bp.updated_at).toLocaleDateString()}
           </span>
@@ -463,13 +463,13 @@ function BPCard({ bp, onClick }: { bp: VisibleBP; onClick: () => void }) {
 function VisibilityBadge({ tier }: { tier: string }) {
   if (tier === 'public') {
     return (
-      <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full">
+      <span className="inline-flex items-center gap-1 bg-viz-public-soft text-viz-public px-2 py-0.5 rounded-full">
         <Globe2 className="w-3 h-3" /> Public
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1 bg-blue-50 text-blue-700 px-2 py-0.5 rounded-full">
+    <span className="inline-flex items-center gap-1 bg-viz-followship-soft text-viz-followship px-2 py-0.5 rounded-full">
       <UsersRound className="w-3 h-3" /> Followship
     </span>
   );
@@ -486,10 +486,10 @@ function FollowStatusBadge({
     source === 'entrepreneur_invite' ? '· invited' : '· requested';
   const tone =
     status === 'active'
-      ? 'bg-emerald-50 text-emerald-700'
+      ? 'bg-success-soft text-success'
       : status === 'pending'
-        ? 'bg-amber-50 text-amber-700'
-        : 'bg-gray-100 text-gray-500';
+        ? 'bg-warn-soft text-warn'
+        : 'bg-bg-muted text-ink-muted';
   return (
     <span className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${tone}`}>
       {status} {sourceLabel}
@@ -507,10 +507,10 @@ function EmptyState({
   body: string;
 }) {
   return (
-    <div className="bg-white border-2 border-dashed border-gray-200 rounded-xl p-10 text-center">
+    <div className="bg-bg border-2 border-dashed border-border rounded-xl p-10 text-center">
       <div className="mx-auto mb-3 flex justify-center">{icon}</div>
-      <h3 className="text-base font-medium text-gray-700 mb-1">{title}</h3>
-      <p className="text-sm text-gray-500 max-w-md mx-auto">{body}</p>
+      <h3 className="text-base font-medium text-ink mb-1">{title}</h3>
+      <p className="text-sm text-ink-muted max-w-md mx-auto">{body}</p>
     </div>
   );
 }

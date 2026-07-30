@@ -40,22 +40,22 @@ const TIER_META: Record<
     label: 'Private',
     description: 'Only you',
     icon: Lock,
-    btn: 'border-gray-300 text-gray-700 hover:bg-gray-50',
-    iconTone: 'text-gray-500',
+    btn: 'border-border-strong text-ink-muted hover:bg-bg-subtle',
+    iconTone: 'text-viz-private',
   },
   followship: {
     label: 'Followship',
     description: 'Approved investors only',
     icon: UsersRound,
-    btn: 'border-blue-300 bg-blue-50 text-blue-700 hover:bg-blue-100',
-    iconTone: 'text-blue-600',
+    btn: 'border-viz-followship/30 bg-viz-followship-soft text-viz-followship hover:bg-viz-followship-soft/70',
+    iconTone: 'text-viz-followship',
   },
   public: {
     label: 'Public',
     description: 'Visible to all investors',
     icon: Globe2,
-    btn: 'border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100',
-    iconTone: 'text-emerald-600',
+    btn: 'border-viz-public/30 bg-viz-public-soft text-viz-public hover:bg-viz-public-soft/70',
+    iconTone: 'text-viz-public',
   },
 };
 
@@ -114,7 +114,7 @@ export function BPVisibilitySelector({ bpId }: Props) {
 
   if (loading) {
     return (
-      <div className="inline-flex items-center gap-1.5 px-3 py-2 border border-gray-200 rounded-lg text-xs text-gray-400">
+      <div className="inline-flex items-center gap-1.5 px-3 py-2 border border-border rounded-lg text-xs text-ink-faint">
         <Loader2 className="w-3.5 h-3.5 animate-spin" /> Visibility…
       </div>
     );
@@ -137,8 +137,8 @@ export function BPVisibilitySelector({ bpId }: Props) {
       </button>
 
       {open && (
-        <div className="absolute right-0 mt-2 w-60 bg-white border rounded-lg shadow-lg z-40 p-1.5">
-          <div className="text-[11px] font-medium uppercase tracking-wide text-gray-500 px-2 pt-1 pb-1.5">
+        <div className="absolute right-0 mt-2 w-60 bg-bg-elev border border-border rounded-lg shadow-lg z-40 p-1.5">
+          <div className="text-[11px] font-medium uppercase tracking-wide text-ink-subtle px-2 pt-1 pb-1.5">
             Who can see this BP
           </div>
           <div className="space-y-0.5">
@@ -154,19 +154,19 @@ export function BPVisibilitySelector({ bpId }: Props) {
                   onClick={() => change(t)}
                   className={`w-full flex items-center gap-2 px-2 py-1.5 text-xs rounded transition-colors text-left ${
                     active
-                      ? 'bg-primary/10 text-primary font-medium'
-                      : 'hover:bg-gray-50 text-gray-700'
+                      ? 'bg-accent-soft text-accent-text font-medium'
+                      : 'hover:bg-bg-subtle text-ink-muted'
                   }`}
                 >
                   <Icon className={`w-3.5 h-3.5 ${active ? '' : m.iconTone}`} />
                   <span className="flex-1">
                     <div className="text-xs leading-tight">{m.label}</div>
-                    <div className="text-[10px] text-gray-400 leading-tight">
+                    <div className="text-[10px] text-ink-faint leading-tight">
                       {m.description}
                     </div>
                   </span>
                   {active && (
-                    <span className="w-1.5 h-1.5 rounded-full bg-primary" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-accent" />
                   )}
                 </button>
               );

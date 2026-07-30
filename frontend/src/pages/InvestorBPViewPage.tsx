@@ -123,7 +123,7 @@ export function InvestorBPViewPage() {
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <Loader2 className="w-8 h-8 animate-spin text-emerald-700" />
+        <Loader2 className="w-8 h-8 animate-spin text-accent" />
       </div>
     );
   }
@@ -206,9 +206,9 @@ export function InvestorBPViewPage() {
 
       <div className="flex-1 flex overflow-hidden">
         {/* Tabs sidebar */}
-        <aside className="w-56 lg:w-64 bg-white border-r overflow-y-auto shrink-0">
+        <aside className="w-56 lg:w-64 bg-bg border-r border-border overflow-y-auto shrink-0">
           <div className="p-4">
-            <h2 className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">
+            <h2 className="text-xs font-semibold text-ink-faint uppercase tracking-wider mb-3">
               Sections
             </h2>
             <nav className="space-y-1">
@@ -220,14 +220,14 @@ export function InvestorBPViewPage() {
                     onClick={() => setActiveSlug(tab.slug)}
                     className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-left transition-colors ${
                       activeSlug === tab.slug
-                        ? 'bg-emerald-50 text-emerald-800'
-                        : 'hover:bg-gray-100 text-gray-700'
+                        ? 'bg-accent-soft text-accent-text'
+                        : 'text-ink-muted hover:bg-bg-muted'
                     }`}
                   >
                     <Icon className="w-4 h-4" />
                     <span className="text-sm font-medium">{tab.name}</span>
                     {tab.cards?.length > 0 && (
-                      <span className="ml-auto text-xs bg-gray-200 px-2 py-0.5 rounded-full">
+                      <span className="ml-auto text-xs bg-bg-muted text-ink-muted px-2 py-0.5 rounded-full">
                         {tab.cards.length}
                       </span>
                     )}
@@ -241,7 +241,7 @@ export function InvestorBPViewPage() {
         {/* Tab content */}
         <main className="flex-1 overflow-y-auto">
           <div className="max-w-5xl mx-auto p-6">
-            <h2 className="text-2xl font-bold mb-6 text-gray-900">
+            <h2 className="text-2xl font-bold mb-6 text-ink">
               {activeTab?.name || 'Select a section'}
             </h2>
 
@@ -256,14 +256,14 @@ export function InvestorBPViewPage() {
                         : 'col-span-6';
                   return (
                     <div key={card.id} className={colSpan}>
-                      <article className="bg-white rounded-xl shadow-sm border p-5">
-                        <h3 className="text-base font-semibold text-gray-900 mb-3">
+                      <article className="bg-bg rounded-xl shadow-sm border border-border p-5">
+                        <h3 className="text-base font-semibold text-ink mb-3">
                           {card.title}
                         </h3>
                         {card.content_md ? (
                           <MarkdownRenderer content={card.content_md} />
                         ) : (
-                          <p className="text-sm text-gray-400 italic">
+                          <p className="text-sm text-ink-faint italic">
                             (no content)
                           </p>
                         )}
@@ -273,12 +273,12 @@ export function InvestorBPViewPage() {
                 })}
               </div>
             ) : (
-              <div className="bg-white rounded-xl shadow-sm border p-12 text-center">
-                <FileText className="w-12 h-12 text-gray-300 mx-auto mb-4" />
-                <h3 className="text-lg font-medium text-gray-900 mb-2">
+              <div className="bg-bg rounded-xl shadow-sm border border-border p-12 text-center">
+                <FileText className="w-12 h-12 text-ink-faint mx-auto mb-4" />
+                <h3 className="text-lg font-medium text-ink mb-2">
                   No content yet
                 </h3>
-                <p className="text-gray-500">
+                <p className="text-ink-muted">
                   The entrepreneur hasn't filled in this section.
                 </p>
               </div>
@@ -294,7 +294,7 @@ export function InvestorBPViewPage() {
               primary={bp.title}
               actions={
                 <span
-                  className="inline-flex items-center text-emerald-700 bg-emerald-50 rounded-full font-semibold"
+                  className="inline-flex items-center text-accent-text bg-accent-soft rounded-full font-semibold"
                   style={{
                     padding: '0 6px',
                     height: 16,
@@ -353,14 +353,14 @@ function VisibilityPill({
 }) {
   if (tier === 'public') {
     return (
-      <span className="inline-flex items-center gap-1 text-xs bg-emerald-50 text-emerald-700 px-2 py-1 rounded-full">
+      <span className="inline-flex items-center gap-1 text-xs bg-viz-public-soft text-viz-public px-2 py-1 rounded-full">
         <Globe2 className="w-3 h-3" /> Public
       </span>
     );
   }
   if (tier === 'followship') {
     return (
-      <span className="inline-flex items-center gap-1 text-xs bg-blue-50 text-blue-700 px-2 py-1 rounded-full">
+      <span className="inline-flex items-center gap-1 text-xs bg-viz-followship-soft text-viz-followship px-2 py-1 rounded-full">
         <UsersRound className="w-3 h-3" /> Followship
       </span>
     );
@@ -370,7 +370,7 @@ function VisibilityPill({
 
 function ReadOnlyPill() {
   return (
-    <span className="inline-flex items-center gap-1 text-xs bg-gray-100 text-gray-600 px-2 py-1 rounded-full">
+    <span className="inline-flex items-center gap-1 text-xs bg-bg-muted text-ink-muted px-2 py-1 rounded-full">
       <Lock className="w-3 h-3" /> Read-only
     </span>
   );
@@ -388,27 +388,27 @@ function ErrorState({
   const denied = status === 403;
   const notFound = status === 404;
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center p-8 bg-gray-50">
+    <div className="min-h-screen flex flex-col items-center justify-center p-8 bg-bg-subtle">
       <div className="max-w-md text-center">
         {denied ? (
-          <Lock className="w-12 h-12 text-amber-500 mx-auto mb-4" />
+          <Lock className="w-12 h-12 text-warn mx-auto mb-4" />
         ) : notFound ? (
-          <FileText className="w-12 h-12 text-gray-400 mx-auto mb-4" />
+          <FileText className="w-12 h-12 text-ink-faint mx-auto mb-4" />
         ) : (
-          <AlertTriangle className="w-12 h-12 text-red-500 mx-auto mb-4" />
+          <AlertTriangle className="w-12 h-12 text-danger mx-auto mb-4" />
         )}
-        <h1 className="text-xl font-semibold text-gray-900 mb-2">
+        <h1 className="text-xl font-semibold text-ink mb-2">
           {denied
             ? 'Access required'
             : notFound
               ? 'Business plan not found'
               : 'Something went wrong'}
         </h1>
-        <p className="text-sm text-gray-600 mb-6">{message}</p>
+        <p className="text-sm text-ink-muted mb-6">{message}</p>
         <div className="flex items-center justify-center gap-3">
           <button
             onClick={onBack}
-            className="px-4 py-2 border border-gray-300 rounded-lg text-sm hover:bg-gray-100"
+            className="px-4 py-2 border border-border-strong rounded-lg text-sm text-ink hover:bg-bg-muted"
           >
             Back to feed
           </button>

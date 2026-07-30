@@ -16,14 +16,7 @@ import {
   Loader2,
   ArrowRight,
   Sparkle,
-  Users,
-  Inbox,
   FileText,
-  Lock,
-  Globe2,
-  UsersRound,
-  Tag as TagIcon,
-  Clock,
   Check,
   X,
   Briefcase,
@@ -45,6 +38,7 @@ import { Avatar } from '../components/Avatar';
 import { VizPill } from '../components/VizPill';
 import { Sparkline } from '../components/Sparkline';
 import { toast } from '../components/Toast';
+import { confirmDialog } from '../components/ConfirmDialog';
 
 interface BPSummary {
   id: string;
@@ -195,7 +189,7 @@ export function EntrepreneurHomePage() {
 
   const handleRevoke = async (investorId: string, name: string) => {
     if (!entrepreneurId) return;
-    if (!confirm(`Revoke ${name}'s access?`)) return;
+    if (!(await confirmDialog({ title: `Revoke ${name}'s access?`, destructive: true }))) return;
     setBusyId(investorId);
     try {
       await revokeFollow(entrepreneurId, investorId);
@@ -848,5 +842,3 @@ function formatRelative(iso: string): string {
   if (d < 7) return `${d}d ago`;
   return new Date(iso).toLocaleDateString();
 }
-
-void [Users, Inbox, Lock, Globe2, UsersRound, TagIcon, Clock];

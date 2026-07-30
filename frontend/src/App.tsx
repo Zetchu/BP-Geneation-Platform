@@ -32,6 +32,7 @@ import { ForInvestorsPage } from './pages/ForInvestorsPage';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { ToastContainer } from './components/Toast';
+import { ConfirmDialogHost } from './components/ConfirmDialog';
 import { AuthProvider } from './contexts/AuthContext';
 import { RouteGuard } from './components/RouteGuard';
 
@@ -158,6 +159,15 @@ function InvestorCopilotKit({ children }: { children: React.ReactNode }) {
     bpId?: string;
   }>();
 
+  // Persona theming: investor surfaces render with the forest accent.
+  // Every accent-* token resolves to forest green while this is mounted.
+  useEffect(() => {
+    document.documentElement.dataset.accent = 'forest';
+    return () => {
+      delete document.documentElement.dataset.accent;
+    };
+  }, []);
+
   const headers: Record<string, string> = {
     'X-Actor-Type': 'investor',
   };
@@ -197,6 +207,7 @@ function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <ToastContainer />
+      <ConfirmDialogHost />
       <BrowserRouter>
         <AuthProvider>
           <Routes>

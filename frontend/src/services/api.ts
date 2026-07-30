@@ -218,6 +218,52 @@ export async function getBusinessPlanStructure(
   return response.data;
 }
 
+// ── BP readiness ──────────────────────────────────────────────────────────
+export type ReadinessStatus = 'missing' | 'thin' | 'solid';
+export type ReadinessVerdict =
+  | 'investor_ready'
+  | 'getting_there'
+  | 'early'
+  | 'needs_fixes'
+  | 'unknown';
+
+export interface ReadinessSection {
+  slug: string;
+  name: string;
+  order: number;
+  status: ReadinessStatus;
+  score: number;
+  word_count: number;
+  feedback: string[];
+}
+
+export interface ReadinessGap {
+  slug: string;
+  section: string;
+  severity: 'high' | 'medium';
+  prompt: string;
+  signals: string[];
+}
+
+export interface BPReadiness {
+  bp_id: string;
+  overall: number;
+  verdict: ReadinessVerdict;
+  sections: ReadinessSection[];
+  whats_missing: ReadinessGap[];
+  financial_issues: string[];
+}
+
+export async function getBusinessPlanReadiness(
+  entrepreneurId: string,
+  bpId: string
+): Promise<BPReadiness> {
+  const response = await api.get(
+    `/entrepreneurs/${entrepreneurId}/business-plans/${bpId}/readiness`
+  );
+  return response.data;
+}
+
 export async function addCard(
   entrepreneurId: string,
   bpId: string,
