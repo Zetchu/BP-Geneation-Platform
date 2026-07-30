@@ -38,6 +38,27 @@ interface Props {
   deepLink?: { path: string; token: number };
 }
 
+// Matches what the doc-extraction pipeline can actually read (see
+// backend/app/skills/doc_extraction_skill.py) — anything else won't get
+// an AI summary, so we reject it client-side instead of uploading junk.
+const ALLOWED_EXTENSIONS = [
+  'pdf', 'docx', 'doc', 'xlsx', 'xls', 'pptx', 'ppt',
+  'png', 'jpg', 'jpeg', 'txt', 'md', 'json', 'csv',
+];
+const MAX_FILE_SIZE = 25 * 1024 * 1024; // 25MB
+const ACCEPT_ATTR = ALLOWED_EXTENSIONS.map((e) => `.${e}`).join(',');
+
+function validateFile(file: File): string | null {
+  const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
+  if (!ALLOWED_EXTENSIONS.includes(ext)) {
+    return `${file.name}: unsupported file type (.${ext || 'none'})`;
+  }
+  if (file.size > MAX_FILE_SIZE) {
+    return `${file.name}: too large (${(file.size / (1024 * 1024)).toFixed(1)}MB, max 25MB)`;
+  }
+  return null;
+}
+
 /** Map an extension to a file-kind icon. */
 function kindIcon(ext: string) {
   const e = (ext || '').toLowerCase();
@@ -95,14 +116,27 @@ export function DataRoomPanel({ bpId, deepLink }: Props) {
 
   const uploadFiles = async (files: File[]) => {
     if (!files.length) return;
+
+    const rejected: string[] = [];
+    const accepted: File[] = [];
+    for (const file of files) {
+      const reason = validateFile(file);
+      if (reason) rejected.push(reason);
+      else accepted.push(file);
+    }
+    if (rejected.length) {
+      rejected.forEach((msg) => toast.error(msg));
+    }
+    if (!accepted.length) return;
+
     setUploading(true);
     setError(null);
     try {
-      for (const file of files) {
+      for (const file of accepted) {
         await uploadFile(bpId, file, currentPath, 'user');
       }
       await refresh();
-      toast.success(files.length === 1 ? `Uploaded ${files[0].name}` : `Uploaded ${files.length} files`);
+      toast.success(accepted.length === 1 ? `Uploaded ${accepted[0].name}` : `Uploaded ${accepted.length} files`);
     } catch (err: any) {
       const msg = err?.response?.data?.detail || err?.message || 'Upload failed';
       setError(msg);
@@ -258,6 +292,7 @@ export function DataRoomPanel({ bpId, deepLink }: Props) {
           {/* Drag-drop upload strip (grows into the empty state) */}
           <Dropzone
             onFiles={uploadFiles}
+            accept={ACCEPT_ATTR}
             multiple
             disabled={uploading}
             hint={

@@ -37,6 +37,7 @@ import {
   adminListMasterVocab,
   adminListTagDecisions,
   adminRunTagAgent,
+  ADMIN_PAGE_SIZE,
   type PendingTag,
   type MasterTag,
   type TagDecision,
@@ -65,6 +66,16 @@ export function AdminDashboardPage() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [rows, setRows] = useState<Record<string, unknown>[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+
+  const listFn = {
+    users: adminListUsers,
+    entrepreneurs: adminListEntrepreneurs,
+    investors: adminListInvestors,
+    bps: adminListBPs,
+    artefacts: adminListArtefacts,
+  }[tab as Exclude<Tab, 'stats' | 'tags'>];
 
   // Per-effect alive flag — when the user clicks tabs faster than the
   // network responds, we don't want fetch-A's late response to clobber
@@ -80,21 +91,17 @@ export function AdminDashboardPage() {
           if (!alive) return;
           setStats(s);
           setRows([]);
+          setHasMore(false);
         } else if (tab === 'tags') {
           // handled in TagsPanel — it loads its own state
           if (!alive) return;
           setRows([]);
+          setHasMore(false);
         } else {
-          const fn = {
-            users: adminListUsers,
-            entrepreneurs: adminListEntrepreneurs,
-            investors: adminListInvestors,
-            bps: adminListBPs,
-            artefacts: adminListArtefacts,
-          }[tab];
-          const data = await fn();
+          const data = await listFn({ limit: ADMIN_PAGE_SIZE, offset: 0 });
           if (!alive) return;
           setRows(data as Record<string, unknown>[]);
+          setHasMore(data.length === ADMIN_PAGE_SIZE);
         }
       } catch (err) {
         if (!alive) return;
@@ -107,7 +114,23 @@ export function AdminDashboardPage() {
     return () => {
       alive = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab]);
+
+  const loadMore = async () => {
+    if (loadingMore || tab === 'stats' || tab === 'tags') return;
+    setLoadingMore(true);
+    try {
+      const data = await listFn({ limit: ADMIN_PAGE_SIZE, offset: rows.length });
+      setRows((prev) => [...prev, ...(data as Record<string, unknown>[])]);
+      setHasMore(data.length === ADMIN_PAGE_SIZE);
+    } catch (err) {
+      console.error(`load more ${tab} failed:`, err);
+      toast.error(`Could not load more ${tab}`);
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   if (!user || user.role !== 'admin') {
     return (
@@ -211,7 +234,22 @@ export function AdminDashboardPage() {
         {!loading && tab === 'tags' && <TagsPanel />}
 
         {!loading && tab !== 'stats' && tab !== 'tags' && (
-          <DataTable rows={rows} tab={tab} onOpenEnt={(id) => navigate(`/entrepreneurs/${id}`)} onOpenBP={(eid, bpId) => navigate(`/workspace/${eid}/${bpId}`)} />
+          <>
+            <DataTable rows={rows} tab={tab} onOpenEnt={(id) => navigate(`/entrepreneurs/${id}`)} onOpenBP={(eid, bpId) => navigate(`/workspace/${eid}/${bpId}`)} />
+            {hasMore && (
+              <div className="flex justify-center mt-4">
+                <button
+                  onClick={loadMore}
+                  disabled={loadingMore}
+                  className="inline-flex items-center gap-2 rounded-md bg-bg-elev border hover:bg-bg-subtle disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                  style={{ height: 32, padding: '0 14px', fontSize: 12, fontWeight: 500 }}
+                >
+                  {loadingMore && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  {loadingMore ? 'Loading…' : `Load more (${rows.length} loaded)`}
+                </button>
+              </div>
+            )}
+          </>
         )}
       </main>
     </div>

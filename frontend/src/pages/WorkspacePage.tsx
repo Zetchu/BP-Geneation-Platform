@@ -24,6 +24,7 @@ import {
   Download,
   Copy,
   Clock,
+  RefreshCw,
 } from 'lucide-react';
 import { HITLActions } from '../components/HITLActions';
 import { DataRoomPanel } from '../components/DataRoomPanel';
@@ -743,16 +744,30 @@ export function WorkspacePage() {
               <button
                 onClick={handleGenerateInvestorPack}
                 disabled={packInProgress}
-                title='Generate the Investor Pack — Excel · Word · PDF'
-                className='inline-flex items-center gap-1.5 px-2.5 bg-accent text-white hover:bg-accent-hover rounded-sm text-xs font-medium transition-colors disabled:opacity-60 disabled:cursor-not-allowed'
+                title={
+                  exportStatus?.status === 'failed'
+                    ? `Export failed — ${exportStatus.error ?? 'unknown error'}. Click to retry.`
+                    : 'Generate the Investor Pack — Excel · Word · PDF'
+                }
+                className={`inline-flex items-center gap-1.5 px-2.5 rounded-sm text-xs font-medium transition-colors disabled:opacity-60 disabled:cursor-not-allowed ${
+                  exportStatus?.status === 'failed'
+                    ? 'bg-danger text-white hover:bg-danger/90'
+                    : 'bg-accent text-white hover:bg-accent-hover'
+                }`}
                 style={{ height: 28 }}
               >
                 {packInProgress ? (
                   <span className='h-3 w-3 animate-spin rounded-full border-[1.5px] border-white/40 border-t-white' />
+                ) : exportStatus?.status === 'failed' ? (
+                  <RefreshCw className='w-3.5 h-3.5' />
                 ) : (
                   <Package className='w-3.5 h-3.5' />
                 )}
-                {packInProgress ? 'Generating…' : 'Investor Pack'}
+                {packInProgress
+                  ? 'Generating…'
+                  : exportStatus?.status === 'failed'
+                    ? 'Retry export'
+                    : 'Investor Pack'}
               </button>
             )}
             {bpId && businessPlan && (
