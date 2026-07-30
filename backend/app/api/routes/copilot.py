@@ -200,6 +200,21 @@ async def copilot_runtime(request: Request):
     bp_id = request.headers.get("X-Business-Plan-Id") or state.get("business_plan_id")
     conversation_id = request.headers.get("X-Conversation-Id") or state.get("conversation_id")
 
+    # Identity hardening: for JWT-authenticated callers, the session — not the
+    # spoofable header — decides WHO is chatting. Service-auth callers (dev
+    # scripts, test harnesses) keep header-derived identity. Auth failures
+    # happen HERE, before the SSE stream starts.
+    from app.core.auth_dependencies import current_user as _current_user
+
+    user = await _current_user(request)
+    if user.auth_mode == "jwt" and not user.is_admin:
+        if user.is_investor:
+            actor_type = "investor"
+            investor_id = user.profile_id
+        elif user.is_entrepreneur:
+            actor_type = "entrepreneur"
+            entrepreneur_id = user.profile_id
+
     logger.info(
         f"Headers - actor={actor_type} entrepreneur={request.headers.get('X-Entrepreneur-Id')} "
         f"investor={request.headers.get('X-Investor-Id')} bp={request.headers.get('X-Business-Plan-Id')} "

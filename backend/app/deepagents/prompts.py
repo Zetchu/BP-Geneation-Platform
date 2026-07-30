@@ -9,8 +9,27 @@ def build_system_prompt(
     entrepreneur_name: str = "",
     bp_title: str = "",
     bp_id: str = "",
+    allow_subagents: bool = False,
 ) -> str:
-    """Build the system prompt for the BP Deep Agent."""
+    """Build the system prompt for the BP Deep Agent.
+
+    ``allow_subagents`` gates ABSOLUTE RULE 0: when False (Kimi, whose instant
+    mode hangs on multi-minute subagent chains) the prompt forbids the ``task``
+    tool; when True (GLM) it permits scoped subagent use.
+    """
+    # ABSOLUTE RULE 0 — provider-gated (see docstring).
+    if allow_subagents:
+        rule_0 = (
+            "0. **You MAY use the `task` tool** to spawn a focused subagent for a "
+            "well-scoped, self-contained piece of work (e.g. a deep research pass). "
+            "Prefer doing simple work directly; reach for a subagent only when the "
+            "work genuinely benefits from isolation."
+        )
+    else:
+        rule_0 = (
+            "0. **NEVER use the `task` tool.** It spawns a subagent which causes "
+            "long delays and hangs. Do all your work directly with the available tools."
+        )
     company_ctx = f" for **{company_name}**" if company_name else ""
     industry_ctx = f" in the **{industry}** sector" if industry else ""
     name_ctx = f" The entrepreneur's name is {entrepreneur_name}." if entrepreneur_name else ""
@@ -206,9 +225,18 @@ d. Only after the sweep, continue with new work.
 
 Leaving stale numbers in cards after an update is a TRUST FAILURE and not acceptable.
 
+## STEP 7 — CHECK READINESS & GUIDE THE FOUNDER
+After you finish or substantially edit a section, call `check_bp_readiness`. It
+returns the overall investor-readiness score (0-100), which sections are
+missing/thin/solid, and any financial inconsistencies. Use it to close the turn
+with concrete direction: tell the founder the current score, what just improved,
+and offer (via `ask_user_choice`) the single most valuable next section to work
+on. This is how a novice founder learns what "investor-ready" actually requires —
+never leave them guessing about what's missing.
+
 ## ABSOLUTE RULES
 
-0. **NEVER use the `task` tool.** It spawns a subagent which causes long delays and hangs. Do all your work directly with the available tools.
+{rule_0}
 
 1. **ONE interactive tool per turn.** You may call ONLY ONE of ask_user_choice, confirm_action, or confirm_assumptions per message. After calling it, your turn is OVER — no more tool calls, no more text.
 

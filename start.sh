@@ -181,16 +181,35 @@ start_backend() {
     print_status "Starting backend..."
     cd "$SCRIPT_DIR/backend"
 
+    # Prefer a Python 3.10+ interpreter; the repo does not support the older
+    # 3.9 virtualenv that was already present in this workspace.
+    PYTHON_BIN=""
+    if command -v python3.11 >/dev/null 2>&1; then
+        PYTHON_BIN="$(command -v python3.11)"
+    elif command -v python3.10 >/dev/null 2>&1; then
+        PYTHON_BIN="$(command -v python3.10)"
+    else
+        PYTHON_BIN="$(command -v python3)"
+    fi
+
     # Create venv if not exists
-    if [ ! -d "venv" ]; then
-        print_status "Creating virtual environment..."
-        python3 -m venv venv
+    if [ ! -d "venv" ] || ! ./venv/bin/python - <<'PY'
+import sys
+raise SystemExit(0 if sys.version_info >= (3, 10) else 1)
+PY
+    then
+        print_status "Creating virtual environment with $PYTHON_BIN..."
+        rm -rf venv
+        "$PYTHON_BIN" -m venv venv
     fi
 
     source venv/bin/activate
 
-    # Install dependencies quietly
-    pip install -r requirements.txt --quiet 2>/dev/null
+    # Install dependencies and fail fast if the environment is incomplete.
+    if ! python -m pip install -r requirements.txt; then
+        print_error "Backend dependency installation failed"
+        return 1
+    fi
 
     # Copy .env if not exists
     if [ ! -f ".env" ]; then
@@ -199,7 +218,7 @@ start_backend() {
     fi
 
     # Start uvicorn with logs going to file (overwrite)
-    uvicorn app.main:app --host 0.0.0.0 --port $BACKEND_PORT > "$BACKEND_LOG" 2>&1 &
+    python -m uvicorn app.main:app --host 0.0.0.0 --port $BACKEND_PORT > "$BACKEND_LOG" 2>&1 &
     BACKEND_PID=$!
     echo "$BACKEND_PID" >> "$PID_FILE"
 

@@ -36,6 +36,11 @@ from langgraph.checkpoint.memory import MemorySaver
 from deepagents import create_deep_agent
 
 from app.core.config import settings
+from app.core.llm_provider import (
+    build_chat_model,
+    chat_completion_params,
+    get_active_provider,
+)
 from app.deepagents.excel_edit_tools import _make_excel_sandbox_tools
 from app.services.excel_sandbox_service import get_excel_sandbox_service
 from app.skills.bp_templates import EDITABLE_METHOD_NAMES, EXPECTED_SHEETS, TEMPLATE_VERSION
@@ -233,7 +238,8 @@ async def _llm_review(
     Returns `{approved, feedback, issues}`. On API failure, returns a
     conservative rejection with the error surfaced in feedback.
     """
-    api_key = settings.deep_agent_api_key or settings.kimi_api_key
+    caps = get_active_provider()
+    api_key = caps.api_key
     if not api_key:
         return {
             "approved": False,
@@ -262,23 +268,20 @@ async def _llm_review(
 
     try:
         from openai import AsyncOpenAI
-        client = AsyncOpenAI(api_key=api_key, base_url=settings.deep_agent_api_base or settings.kimi_api_base)
-        # Kimi K2.5 enforces temperature=0.6 when thinking is disabled.
-        # We must use chat temperature here (0.6) — analysis temp (1.0)
-        # requires thinking mode, which breaks the JSON contract we want.
-        temp = settings.kimi_chat_temperature
-        logger.info(
-            f"[llm-review] calling {settings.kimi_model} temp={temp} "
-            f"chat_temperature_setting_type={type(temp).__name__}"
-        )
+        client = AsyncOpenAI(api_key=api_key, base_url=caps.api_base)
+        # Provider factory centralises the temperature/thinking coupling: Kimi
+        # → temp=0.6 + thinking disabled (Kimi enforces 0.6 in instant mode,
+        # and analysis temp 1.0 would need thinking mode, breaking the JSON
+        # contract); GLM → free temperature, no `thinking` param.
+        params = chat_completion_params("agent")
+        logger.info(f"[llm-review] calling {caps.model_id} params={params}")
         resp = await client.chat.completions.create(
-            model=settings.kimi_model,
+            model=caps.model_id,
             messages=[
                 {"role": "system", "content": _REVIEWER_SYSTEM_PROMPT},
                 {"role": "user", "content": user_prompt},
             ],
-            temperature=temp,
-            extra_body={"thinking": {"type": "disabled"}},
+            **params,
         )
         raw = (resp.choices[0].message.content or "").strip()
         # Try to extract JSON (model may wrap in ```json ... ```)
@@ -495,21 +498,13 @@ def _build_editor_user_prompt(bp_state: Dict[str, Any], is_first_iteration: bool
 
 
 def _get_editor_model() -> BaseChatModel:
-    """Kimi instance for the editor agent — same config as the main BP agent."""
-    api_key = settings.deep_agent_api_key or settings.kimi_api_key
-    api_base = settings.deep_agent_api_base or settings.kimi_api_base
-    if not api_key:
-        raise ValueError("No API key configured. Set DEEP_AGENT_API_KEY or KIMI_API_KEY in .env")
-    os.environ.setdefault("OPENAI_API_KEY", api_key)
-    os.environ.setdefault("OPENAI_API_BASE", api_base)
-    return init_chat_model(
-        settings.deep_agent_model,
-        api_key=api_key,
-        base_url=api_base,
-        temperature=settings.kimi_chat_temperature,
-        extra_body={"thinking": {"type": "disabled"}},
-        parallel_tool_calls=False,
-    )
+    """Model for the Excel-editor agent — same config as the main BP agent.
+
+    Built via the provider factory with native search OFF (the editor never
+    registers the `$web_search` shim, and needs no web search). Kimi →
+    instant-mode ChatOpenAI; GLM → plain ChatOpenAI.
+    """
+    return build_chat_model("agent", enable_native_search=False)
 
 
 # ---------------------------------------------------------------------------

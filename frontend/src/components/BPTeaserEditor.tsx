@@ -62,12 +62,12 @@ export function BPTeaserEditor({ entrepreneurId, bpId }: Props) {
 
   return (
     <div className="px-2 py-1.5">
-      <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-gray-500 mb-1.5 px-1">
-        <Sparkles className="w-3 h-3 text-emerald-600" />
+      <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-ink-subtle mb-1.5 px-1">
+        <Sparkles className="w-3 h-3 text-accent" />
         Public teaser
       </div>
       {loading ? (
-        <div className="flex items-center gap-2 text-xs text-gray-500 px-1 py-1.5">
+        <div className="flex items-center gap-2 text-xs text-ink-subtle px-1 py-1.5">
           <Loader2 className="w-3 h-3 animate-spin" /> Loading…
         </div>
       ) : (
@@ -77,17 +77,17 @@ export function BPTeaserEditor({ entrepreneurId, bpId }: Props) {
             onChange={(e) => setValue(e.target.value)}
             placeholder="A 1–2 sentence hook visible to investors regardless of privacy tier."
             rows={3}
-            className="w-full text-xs px-2 py-1.5 border border-gray-200 rounded focus:ring-1 focus:ring-primary outline-none resize-none"
+            className="w-full text-xs px-2 py-1.5 border border-border rounded focus:ring-1 focus:ring-accent outline-none resize-none"
           />
           <div className="flex items-center justify-between mt-1.5">
-            <p className="text-[10px] text-gray-400 leading-snug pr-2">
+            <p className="text-[10px] text-ink-faint leading-snug pr-2">
               Visible to all investors browsing your profile, even when this
               BP is private. Don't paste anything sensitive here.
             </p>
             <button
               onClick={save}
               disabled={!dirty || saving}
-              className="text-[11px] bg-primary hover:bg-primary/90 disabled:opacity-40 text-white px-2 py-1 rounded font-medium shrink-0"
+              className="text-[11px] bg-accent hover:bg-accent-hover disabled:opacity-40 text-white px-2 py-1 rounded font-medium shrink-0"
             >
               {saving ? '…' : dirty ? 'Save' : 'Saved'}
             </button>

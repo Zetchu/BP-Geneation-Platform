@@ -185,10 +185,46 @@ def _make_data_room_tools(bp_id: str):
         except Exception as e:
             return f"Failed: {e}"
 
+    @tool
+    async def search_data_room(query: str, top_k: int = 5) -> str:
+        """Semantically search INSIDE the data room's documents.
+
+        Finds the most relevant passages across ALL uploaded/generated files
+        (PDFs, Word docs, spreadsheets, notes) — use this instead of reading
+        whole files when you need specific facts: numbers, clauses, claims,
+        market data. Complements `read_data_room_file`, which is capped and
+        needs an exact path.
+
+        Args:
+            query: What you're looking for, phrased naturally
+                   (e.g. "customer churn assumptions", "founder equity split").
+            top_k: How many passages to return (default 5).
+        """
+        try:
+            from app.services.file_rag_service import search_file_chunks
+
+            hits = await search_file_chunks(bp_id, query, top_k=top_k)
+            if not hits:
+                return (
+                    "No matching passages found. The data room may be empty, "
+                    "or files may still be indexing — try list_data_room or "
+                    "read_data_room_file instead."
+                )
+            parts = []
+            for h in hits:
+                parts.append(
+                    f"### {h['file_name']} (path: {h['file_path']}, "
+                    f"relevance {h['score']:.2f})\n{h['text']}"
+                )
+            return "\n\n---\n\n".join(parts)
+        except Exception as e:
+            return f"Search failed: {e}"
+
     return [
         list_data_room,
         save_to_data_room,
         update_data_room_file,
         read_data_room_file,
         create_data_room_folder,
+        search_data_room,
     ]

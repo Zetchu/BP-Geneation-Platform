@@ -10,6 +10,8 @@ import {
   type CardVersion,
 } from '../services/api';
 import { toast } from './Toast';
+import { confirmDialog } from './ConfirmDialog';
+import { Dialog, DialogContent } from './ui/dialog';
 
 interface Props {
   card: Card;
@@ -26,6 +28,11 @@ export function CardItem({ card, onChanged }: Props) {
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [previewVersion, setPreviewVersion] = useState<CardVersion | null>(null);
 
+  const closeHistory = () => {
+    setShowHistory(false);
+    setPreviewVersion(null);
+  };
+
   const openHistory = async () => {
     setShowHistory(true);
     setLoadingHistory(true);
@@ -41,7 +48,10 @@ export function CardItem({ card, onChanged }: Props) {
   };
 
   const restore = async (version: CardVersion) => {
-    if (!confirm(`Restore this version from ${new Date(version.snapshotted_at).toLocaleString()}?`)) return;
+    const ok = await confirmDialog({
+      title: `Restore this version from ${new Date(version.snapshotted_at).toLocaleString()}?`,
+    });
+    if (!ok) return;
     try {
       await restoreCardVersion(card.id, version.id);
       setShowHistory(false);
@@ -80,7 +90,7 @@ export function CardItem({ card, onChanged }: Props) {
   };
 
   const remove = async () => {
-    if (!confirm(`Delete "${card.title}"?`)) return;
+    if (!(await confirmDialog({ title: `Delete "${card.title}"?`, destructive: true }))) return;
     try {
       await deleteCard(card.id);
       await onChanged();
@@ -93,33 +103,33 @@ export function CardItem({ card, onChanged }: Props) {
 
   if (editing) {
     return (
-      <div className="bg-white rounded-xl shadow-sm border-2 border-primary/40 p-6">
+      <div className="bg-bg-elev rounded-xl shadow-sm border-2 border-accent p-6">
         <input
           type="text"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          className="w-full text-lg font-semibold mb-3 px-3 py-2 border rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent"
+          className="w-full text-lg font-semibold mb-3 px-3 py-2 bg-bg text-ink border border-border rounded-lg outline-none focus:ring-2 focus:ring-accent focus:border-transparent"
           placeholder="Card title"
         />
         <textarea
           value={content}
           onChange={(e) => setContent(e.target.value)}
           rows={Math.min(Math.max(content.split('\n').length + 2, 8), 30)}
-          className="w-full px-3 py-2 border rounded-lg font-mono text-sm focus:ring-2 focus:ring-primary focus:border-transparent"
+          className="w-full px-3 py-2 bg-bg text-ink border border-border rounded-lg font-mono text-sm outline-none focus:ring-2 focus:ring-accent focus:border-transparent"
           placeholder="Markdown content"
         />
         <div className="flex gap-2 mt-3 justify-end">
           <button
             onClick={cancelEdit}
             disabled={saving}
-            className="flex items-center gap-1 px-3 py-1.5 border rounded-lg hover:bg-gray-50 text-sm"
+            className="flex items-center gap-1 px-3 py-1.5 border border-border rounded-lg hover:bg-bg-muted text-ink-muted text-sm transition-colors"
           >
             <X className="w-4 h-4" /> Cancel
           </button>
           <button
             onClick={save}
             disabled={saving || !title.trim()}
-            className="flex items-center gap-1 px-3 py-1.5 bg-primary text-white rounded-lg hover:bg-primary/90 text-sm disabled:opacity-50"
+            className="flex items-center gap-1 px-3 py-1.5 bg-ink text-bg rounded-lg hover:opacity-90 text-sm disabled:opacity-50 transition-opacity"
           >
             {saving ? <Check className="w-4 h-4 animate-pulse" /> : <Save className="w-4 h-4" />}
             {saving ? 'Saving…' : 'Save'}
@@ -131,27 +141,27 @@ export function CardItem({ card, onChanged }: Props) {
 
   return (
     <>
-      <div className="group bg-white rounded-xl shadow-sm border p-6 relative">
+      <div className="group bg-bg-elev rounded-xl shadow-sm border border-border p-6 relative transition-shadow hover:shadow-md">
         <div className="flex items-start justify-between gap-3 mb-4">
-          <h3 className="text-lg font-semibold flex-1">{card.title}</h3>
+          <h3 className="text-lg font-semibold flex-1 text-ink">{card.title}</h3>
           <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
             <button
               onClick={openHistory}
-              className="p-1.5 text-gray-400 hover:text-purple-500 hover:bg-purple-50 rounded"
+              className="p-1.5 text-ink-faint hover:text-accent hover:bg-accent-soft rounded transition-colors"
               title="Version history"
             >
               <History className="w-4 h-4" />
             </button>
             <button
               onClick={startEdit}
-              className="p-1.5 text-gray-400 hover:text-blue-500 hover:bg-blue-50 rounded"
+              className="p-1.5 text-ink-faint hover:text-ink hover:bg-bg-muted rounded transition-colors"
               title="Edit card"
             >
               <Pencil className="w-4 h-4" />
             </button>
             <button
               onClick={remove}
-              className="p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded"
+              className="p-1.5 text-ink-faint hover:text-danger hover:bg-danger-soft rounded transition-colors"
               title="Delete card"
             >
               <Trash2 className="w-4 h-4" />
@@ -161,52 +171,47 @@ export function CardItem({ card, onChanged }: Props) {
         <MarkdownRenderer content={card.content_md} className="max-w-none" />
       </div>
 
-      {showHistory && (
-        <div
-          className="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
-          onClick={() => {
-            setShowHistory(false);
-            setPreviewVersion(null);
-          }}
+      <Dialog
+        open={showHistory}
+        onOpenChange={(open) => {
+          if (!open) closeHistory();
+        }}
+      >
+        <DialogContent
+          hideClose
+          className="max-w-4xl max-h-[80vh] p-0 flex flex-col overflow-hidden gap-0"
         >
-          <div
-            className="bg-white rounded-xl w-full max-w-4xl max-h-[80vh] overflow-hidden flex flex-col"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between p-4 border-b">
-              <h2 className="text-lg font-semibold flex items-center gap-2">
-                <History className="w-5 h-5" /> Version history — {card.title}
-              </h2>
-              <button
-                onClick={() => {
-                  setShowHistory(false);
-                  setPreviewVersion(null);
-                }}
-                className="p-1 hover:bg-gray-100 rounded"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="flex-1 overflow-hidden flex min-h-0">
-              <div className="w-64 border-r overflow-y-auto flex-shrink-0">
+          <div className="flex items-center justify-between p-4 border-b border-border">
+            <h2 className="text-lg font-semibold flex items-center gap-2 text-ink">
+              <History className="w-5 h-5 text-ink-subtle" /> Version history — {card.title}
+            </h2>
+            <button
+              onClick={closeHistory}
+              className="p-1 hover:bg-bg-muted rounded text-ink-muted transition-colors"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+          <div className="flex-1 overflow-hidden flex min-h-0">
+              <div className="w-64 border-r border-border overflow-y-auto flex-shrink-0">
                 {loadingHistory ? (
-                  <div className="p-4 text-sm text-gray-500">Loading…</div>
+                  <div className="p-4 text-sm text-ink-subtle">Loading…</div>
                 ) : versions.length === 0 ? (
-                  <div className="p-4 text-sm text-gray-500">No previous versions</div>
+                  <div className="p-4 text-sm text-ink-subtle">No previous versions</div>
                 ) : (
                   versions.map((v) => (
                     <button
                       key={v.id}
                       onClick={() => setPreviewVersion(v)}
-                      className={`w-full text-left p-3 border-b hover:bg-gray-50 ${
-                        previewVersion?.id === v.id ? 'bg-primary/5' : ''
+                      className={`w-full text-left p-3 border-b border-border hover:bg-bg-subtle transition-colors ${
+                        previewVersion?.id === v.id ? 'bg-accent-soft' : ''
                       }`}
                     >
-                      <div className="text-sm font-medium truncate">{v.title}</div>
-                      <div className="text-xs text-gray-500 mt-1">
+                      <div className="text-sm font-medium truncate text-ink">{v.title}</div>
+                      <div className="text-xs text-ink-subtle mt-1">
                         {new Date(v.snapshotted_at).toLocaleString()}
                       </div>
-                      <div className="text-xs text-gray-400 mt-0.5">by {v.agent_name}</div>
+                      <div className="text-xs text-ink-faint mt-0.5">by {v.agent_name}</div>
                     </button>
                   ))
                 )}
@@ -215,10 +220,10 @@ export function CardItem({ card, onChanged }: Props) {
                 {previewVersion ? (
                   <>
                     <div className="flex items-center justify-between mb-4">
-                      <h3 className="font-semibold">{previewVersion.title}</h3>
+                      <h3 className="font-semibold text-ink">{previewVersion.title}</h3>
                       <button
                         onClick={() => restore(previewVersion)}
-                        className="flex items-center gap-1 px-3 py-1.5 bg-primary text-white rounded-lg hover:bg-primary/90 text-sm"
+                        className="flex items-center gap-1 px-3 py-1.5 bg-ink text-bg rounded-lg hover:opacity-90 text-sm transition-opacity"
                       >
                         <RotateCcw className="w-4 h-4" /> Restore this version
                       </button>
@@ -226,15 +231,14 @@ export function CardItem({ card, onChanged }: Props) {
                     <MarkdownRenderer content={previewVersion.content_md} />
                   </>
                 ) : (
-                  <div className="text-gray-400 text-center mt-20">
+                  <div className="text-ink-faint text-center mt-20">
                     Select a version to preview
                   </div>
                 )}
               </div>
             </div>
-          </div>
-        </div>
-      )}
+        </DialogContent>
+      </Dialog>
     </>
   );
 }

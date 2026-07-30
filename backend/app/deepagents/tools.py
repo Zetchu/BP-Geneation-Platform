@@ -340,6 +340,7 @@ def _make_search_tools(actor_key: str) -> list:
     Maps tools are always returned because Kimi has no native equivalent.
     """
     from app.core.config import settings
+    from app.core.llm_provider import get_active_provider
     from app.skills.web_search_skill import (
         WebSearchError,
         search_competitors as _search_competitors_skill,
@@ -351,7 +352,9 @@ def _make_search_tools(actor_key: str) -> list:
         search_places_nearby as _search_places_nearby_skill,
     )
 
-    expose_tavily = bool(settings.tavily_api_key) or not settings.use_kimi_native_search
+    # Expose the Tavily-backed web tools when the active provider has no native
+    # web search (e.g. GLM), or when a Tavily key is explicitly configured.
+    expose_tavily = bool(settings.tavily_api_key) or not get_active_provider().supports_native_web_search
     # Maps tools have no fallback — gate strictly on the Google Places
     # key. Exposing them without a key would just produce frustrating
     # "tool not configured" errors mid-conversation (real bug from prod).
@@ -480,6 +483,44 @@ def _make_search_tools(actor_key: str) -> list:
 # Tool collection
 # ---------------------------------------------------------------------------
 
+def _make_readiness_tool(bp_id: str):
+    """Agent tool: assess investor-readiness of the BP and surface gaps."""
+
+    @tool
+    async def check_bp_readiness() -> str:
+        """Assess how investor-ready this business plan is right now.
+
+        Returns an overall readiness score (0-100), each section's status
+        (missing / thin / solid), the biggest gaps, and any financial
+        inconsistencies. Call this after finishing or substantially editing a
+        section, then tell the entrepreneur — in your own words — what to work
+        on next. Do NOT paste raw JSON to the user.
+        """
+        from app.services.readiness_service import get_readiness_service
+
+        r = await get_readiness_service().compute_readiness(bp_id)
+        lines = [f"BP readiness: {r['overall']}/100 ({r['verdict']})."]
+        by_status: dict = {"missing": [], "thin": [], "solid": []}
+        for s in r.get("sections", []):
+            by_status.setdefault(s["status"], []).append(s["name"])
+        if by_status.get("missing"):
+            lines.append("MISSING: " + ", ".join(by_status["missing"]))
+        if by_status.get("thin"):
+            lines.append("THIN (need more depth): " + ", ".join(by_status["thin"]))
+        if by_status.get("solid"):
+            lines.append("Solid: " + ", ".join(by_status["solid"]))
+        for item in r.get("whats_missing", [])[:5]:
+            lines.append(f"  - [{item['severity']}] {item['section']}: {item['prompt']}")
+        fi = r.get("financial_issues", [])
+        if fi:
+            lines.append("Financial inconsistencies to FIX:")
+            for issue in fi[:5]:
+                lines.append(f"  - {issue}")
+        return "\n".join(lines)
+
+    return check_bp_readiness
+
+
 def get_all_bp_tools(backend=None, bp_id: Optional[str] = None) -> list:
     """Return all BP tools for the Deep Agent.
 
@@ -493,11 +534,13 @@ def get_all_bp_tools(backend=None, bp_id: Optional[str] = None) -> list:
     # Data room tools (scoped to this BP)
     data_room_tools = []
     validator_tools = []
+    readiness_tools = []
     if bp_id:
         from app.deepagents.data_room_tools import _make_data_room_tools
         from app.deepagents.validators import _make_validator_tool_async
         data_room_tools = _make_data_room_tools(bp_id)
         validator_tools = [_make_validator_tool_async(bp_id)]
+        readiness_tools = [_make_readiness_tool(bp_id)]
 
     # External search tools (web + maps) — budget-keyed by BP
     search_tools = _make_search_tools(actor_key=f"ent:{bp_id or 'no-bp'}")
@@ -523,6 +566,8 @@ def get_all_bp_tools(backend=None, bp_id: Optional[str] = None) -> list:
         *data_room_tools,
         # Consistency validator (called after writing financial cards)
         *validator_tools,
+        # Readiness engine — "what's missing to be investor-ready"
+        *readiness_tools,
         # HITL (renders interactive UI in CopilotKit chat)
         *hitl_tools,
     ]

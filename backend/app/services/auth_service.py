@@ -23,10 +23,10 @@ from __future__ import annotations
 import logging
 import time
 import uuid
-import bcrypt
 from typing import Any, Dict, Optional
 
 from jose import jwt, JWTError
+from passlib.context import CryptContext
 
 from app.core.config import settings
 from app.core.neo4j_db import neo4j_conn
@@ -35,24 +35,27 @@ logger = logging.getLogger(__name__)
 
 
 VALID_ROLES = {"entrepreneur", "investor", "admin"}
+MAX_BCRYPT_PASSWORD_BYTES = 72
+
+_pwd_ctx = CryptContext(schemes=["bcrypt"], deprecated="auto")
+
+
+def _validate_password_length(plain: str) -> None:
+    if len(plain.encode("utf-8")) > MAX_BCRYPT_PASSWORD_BYTES:
+        raise ValueError(
+            "Password cannot be longer than 72 bytes for bcrypt. "
+            "Use a shorter password or truncate it manually before signup."
+        )
 
 
 def hash_password(plain: str) -> str:
-    # bcrypt requires bytes, so encode the plain text string
-    pwd_bytes = plain.encode('utf-8')
-    # Generate the salt and hash the password
-    salt = bcrypt.gensalt()
-    hashed_bytes = bcrypt.hashpw(password=pwd_bytes, salt=salt)
-    # The database stores the hash as a string, so decode the resulting bytes
-    return hashed_bytes.decode('utf-8')
+    _validate_password_length(plain)
+    return _pwd_ctx.hash(plain)
 
 
 def verify_password(plain: str, hashed: str) -> bool:
     try:
-        # Both the plaintext password and the stored hash need to be bytes
-        plain_bytes = plain.encode('utf-8')
-        hashed_bytes = hashed.encode('utf-8')
-        return bcrypt.checkpw(password=plain_bytes, hashed_password=hashed_bytes)
+        return _pwd_ctx.verify(plain, hashed)
     except Exception:
         return False
 
@@ -105,6 +108,7 @@ class AuthService:
             raise ValueError("Email must be a valid address")
         if not password or len(password) < 6:
             raise ValueError("Password must be at least 6 characters")
+        _validate_password_length(password)
 
         # Check for existing email
         existing = await self.get_user_by_email(email)

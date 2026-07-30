@@ -83,21 +83,22 @@ def _check_equity_math(all_text: str) -> List[str]:
     """
     issues: List[str] = []
 
-    # "for Y% equity" or "in exchange for Y%" patterns co-occurring with a dollar amount
+    # "for Y% equity" or "in exchange for Y%" patterns co-occurring with a
+    # dollar amount. Group roles are explicit per pattern — pattern 1 captures
+    # (raise, pct), pattern 2 captures (pct, raise). A previous heuristic that
+    # re-derived the raise from "whichever group parses first" silently used
+    # the PERCENTAGE as the raise for pattern 2, flagging correct BPs.
     patterns = [
-        r"\$([\d,\.]+\s*[KkMmBb]?)\s+(?:for|in exchange for|at)\s+(\d+(?:\.\d+)?)\s*%",
-        r"(\d+(?:\.\d+)?)\s*%\s+(?:equity|ownership)\s+for\s+\$([\d,\.]+\s*[KkMmBb]?)",
+        (r"\$([\d,\.]+\s*[KkMmBb]?)\s+(?:for|in exchange for|at)\s+(\d+(?:\.\d+)?)\s*%", 1, 2),
+        (r"(\d+(?:\.\d+)?)\s*%\s+(?:equity|ownership)\s+for\s+\$([\d,\.]+\s*[KkMmBb]?)", 2, 1),
     ]
-    for pat in patterns:
+    for pat, raise_g, pct_g in patterns:
         for m in re.finditer(pat, all_text, flags=re.IGNORECASE):
-            # Extract raise & pct
-            g1, g2 = m.group(1), m.group(2)
-            raise_match = re.match(r"([\d,\.]+)\s*([KkMmBb])?", g1) if "$" in m.group(0).split(g1)[0] else re.match(r"([\d,\.]+)\s*([KkMmBb])?", g2)
-            if not raise_match:
-                continue
-            raise_val = _parse_amount(re.match(r"([\d,\.]+)\s*([KkMmBb])?", g1) or re.match(r"([\d,\.]+)\s*([KkMmBb])?", g2))
+            raise_val = _parse_amount(
+                re.match(r"([\d,\.]+)\s*([KkMmBb])?", m.group(raise_g).strip())
+            )
             try:
-                pct_val = float(g1 if "%" in m.group(0)[:len(g1) + 1] else g2)
+                pct_val = float(m.group(pct_g))
             except (ValueError, TypeError):
                 continue
             if not raise_val or not pct_val:
@@ -122,44 +123,137 @@ def _check_equity_math(all_text: str) -> List[str]:
     return issues
 
 
+# Keywords that introduce a Use-of-Funds / allocation table.
+_UOF_KEYWORDS = ("use of funds", "use-of-funds", "allocation of funds", "funding allocation")
+
+_TOTAL_ROW_RE = re.compile(
+    r"\|\s*\*?\*?\s*Total\s*\*?\*?\s*\|[^|\n]*\$\s*[\d,\.]+", re.IGNORECASE
+)
+
+
+def _total_row_regions(content: str) -> str:
+    """Return markdown tables that end in a '| Total | $X |' row.
+
+    A duplicated allocation table pasted under a non-UoF heading ('## Capital
+    Deployment') has no keyword for `_allocation_region` to anchor on, but it
+    still carries a Total row. These tables feed ONLY the line-item
+    contradiction check — never the duplicate-table check — because revenue /
+    cost projection tables legitimately end in Total rows too.
+    """
+    regions: List[str] = []
+    lines = content.splitlines()
+    block: List[str] = []
+
+    def _flush() -> None:
+        if not block:
+            return
+        text = "\n".join(block)
+        dollar_rows = sum(1 for b in block if re.search(r"\$\s*[\d,\.]+", b))
+        # Total row + at least 2 dollar line items.
+        if _TOTAL_ROW_RE.search(text) and dollar_rows >= 3:
+            regions.append(text)
+        block.clear()
+
+    for ln in lines:
+        if ln.strip().startswith("|"):
+            block.append(ln)
+        else:
+            _flush()
+    _flush()
+    return "\n\n".join(regions)
+
+
+def _allocation_region(content: str) -> str:
+    """Return the text of any *real* use-of-funds allocation table(s) in a card.
+
+    A card only counts as containing an allocation table when a markdown table
+    with >=2 dollar rows appears IMMEDIATELY under a use-of-funds keyword or
+    heading. A cross-reference sentence ("See the Funding Request for the use of
+    funds") has the keyword but no adjacent table, and a table sitting under a
+    *different* heading (e.g. "## Pricing & ACV Assumptions") belongs to that
+    section — both are excluded. This stops pricing / unit-economics tables from
+    being mistaken for fund allocations (the false-positive that pinned every
+    plan at "needs fixes").
+    """
+    lines = content.splitlines()
+    n = len(lines)
+    regions: List[str] = []
+    for i, ln in enumerate(lines):
+        if not any(k in ln.lower() for k in _UOF_KEYWORDS):
+            continue
+        # Walk forward to the table the keyword introduces, skipping blank lines
+        # and headings that themselves mention use-of-funds. A short intro
+        # sentence between the heading and the table is normal LLM card output
+        # ("We will deploy the $2M raise as follows:") — tolerate a few prose
+        # lines, but stop at a foreign heading (that's a different section).
+        table_start: Optional[int] = None
+        probe = i + 1
+        prose_seen = 0
+        while probe < n:
+            s = lines[probe].strip()
+            if s == "":
+                probe += 1
+                continue
+            if s.startswith("|"):
+                table_start = probe
+                break
+            if s.startswith("#"):
+                if any(k in s.lower() for k in _UOF_KEYWORDS):
+                    probe += 1
+                    continue
+                # Foreign heading → the keyword's section ended without a table.
+                break
+            prose_seen += 1
+            if prose_seen > 3:
+                # Too much prose — the keyword was a mention, not a table header.
+                break
+            probe += 1
+        if table_start is None:
+            continue
+        block: List[str] = []
+        k = table_start
+        while k < n and lines[k].strip().startswith("|"):
+            block.append(lines[k])
+            k += 1
+        if sum(1 for b in block if re.search(r"\$\s*[\d,\.]+", b)) >= 2:
+            regions.append("\n".join(block))
+    return "\n\n".join(regions)
+
+
 def _check_use_of_funds(card_texts: Dict[str, str]) -> List[str]:
     """Detect Use-of-Funds duplication / contradiction across cards.
 
+    Only *real* allocation tables count — a table with >=2 dollar rows placed
+    directly under a use-of-funds keyword/heading (see `_allocation_region`).
+    Cross-references and pricing / unit-economics tables are ignored so they
+    never masquerade as fund allocations.
+
     Three checks:
-      1. Multiple cards whose Total rows disagree.
-      2. Multiple cards each containing a use-of-funds-style table (even if
-         their totals happen to match — rule #5 says only Funding Request may
-         contain one).
-      3. A line item (e.g. "Office Setup") that appears with different dollar
-         amounts in different cards — the propagation failure mode.
+      1. Multiple allocation tables whose Total rows disagree.
+      2. More than one allocation table at all (rule #5: only Funding Request
+         may contain one).
+      3. A line item that appears with different dollar amounts across
+         allocation tables — the propagation failure mode.
     """
     issues: List[str] = []
 
-    # --- 1 & 2: detect allocation tables by card ---
-    allocation_cards: List[Tuple[str, float]] = []   # (card_title, total if any)
+    # Extract the genuine allocation-table region(s) from each card.
+    regions: Dict[str, str] = {}
     for title, content in card_texts.items():
-        lower = content.lower()
-        signal = any(k in lower for k in ("use of funds", "use-of-funds", "allocation of funds", "funding allocation"))
-        total_match = re.search(
+        region = _allocation_region(content)
+        if region:
+            regions[title] = region
+
+    def _region_total(region: str) -> float:
+        m = re.search(
             r"\|\s*\*?\*?\s*Total\s*\*?\*?\s*\|[^|\n]*\$\s*([\d,\.]+\s*[KkMmBb]?)",
-            content, flags=re.IGNORECASE,
+            region, flags=re.IGNORECASE,
         )
-        if signal or total_match:
-            total_val = _parse_amount(
-                re.match(r"([\d,\.]+)\s*([KkMmBb])?", total_match.group(1).strip())
-            ) if total_match else 0.0
-            allocation_cards.append((title, total_val or 0.0))
+        if not m:
+            return 0.0
+        return _parse_amount(re.match(r"([\d,\.]+)\s*([KkMmBb])?", m.group(1).strip())) or 0.0
 
-    # Filter to only cards likely to be allocation tables: they must have at
-    # least 2 dollar amounts in markdown rows or bullets.
-    def _looks_like_allocation_table(text: str) -> bool:
-        rows = re.findall(r"\|[^|\n]*\$\s*[\d,\.]+\s*[KkMmBb]?", text)
-        return len(rows) >= 2
-
-    allocation_cards = [
-        (t, v) for t, v in allocation_cards
-        if _looks_like_allocation_table(card_texts[t])
-    ]
+    allocation_cards: List[Tuple[str, float]] = [(t, _region_total(r)) for t, r in regions.items()]
 
     # Always allow the Funding Request card to contain an allocation table.
     non_funding = [
@@ -183,13 +277,25 @@ def _check_use_of_funds(card_texts: Dict[str, str]) -> List[str]:
                 "These must be replaced with a reference to the Funding Request card."
             )
 
-    # --- 3: line-item contradictions (e.g. "Office Setup $800K" vs "Office Setup $500K") ---
+    # --- 3: line-item contradictions (e.g. "Office Setup $800K" vs "Office Setup
+    # $500K") — compared ONLY within genuine allocation tables, so pricing tiers
+    # and unit-economics rows can't be mistaken for reallocated fund line items.
+    # Keyword-less tables with a Total row also participate here (and only
+    # here), so a duplicated allocation table under a different heading can't
+    # escape propagation checks.
+    item_regions: Dict[str, str] = dict(regions)
+    for title, content in card_texts.items():
+        extra = _total_row_regions(content)
+        if extra:
+            merged = (item_regions.get(title, "") + "\n\n" + extra).strip()
+            item_regions[title] = merged
+
     _ITEM_RE = re.compile(
         r"\|\s*([A-Z][A-Za-z &/\-]{3,40})\s*\|[^|\n]*\$\s*([\d,\.]+\s*[KkMmBb]?)",
     )
     items_by_name: Dict[str, List[Tuple[str, float]]] = {}
-    for title, content in card_texts.items():
-        for m in _ITEM_RE.finditer(content):
+    for title, region in item_regions.items():
+        for m in _ITEM_RE.finditer(region):
             name = m.group(1).strip().lower()
             # Skip noisy rows
             if name in ("category", "item", "total", "subtotal", "use of funds"):

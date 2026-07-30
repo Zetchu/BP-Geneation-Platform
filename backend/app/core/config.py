@@ -5,7 +5,7 @@ Simplified config focused on Neo4j and AI services.
 """
 
 from pydantic_settings import BaseSettings
-from typing import List, Union
+from typing import List, Optional, Union
 from functools import lru_cache
 import json
 
@@ -80,6 +80,28 @@ class Settings(BaseSettings):
     # it toward `$web_search` first; Tavily remains as a graceful fallback
     # if the shim returns empty or the budget runs out.
     use_kimi_native_search: bool = True
+
+    # ── LLM provider selection ─────────────────────────────────────────────
+    # `kimi` (default) keeps the byte-identical Moonshot instant-mode path.
+    # `glm` routes all model construction to Zhipu / z.ai (OpenAI-compatible)
+    # via the provider factory in `app/core/llm_provider.py`. GLM has no
+    # `thinking` param, no locked temperature, no native `$web_search`
+    # (Tavily is the fallback), and DOES support dynamic LangGraph subagents.
+    # Switching is a `.env` change — nothing else needs to move.
+    llm_provider: str = "kimi"  # "kimi" | "glm"
+
+    # GLM (Zhipu / z.ai) — only used when llm_provider="glm".
+    glm_api_key: str = ""
+    glm_api_base: str = "https://api.z.ai/api/paas/v4"
+    # Set GLM_MODEL to the confirmed z.ai model id (e.g. the GLM 5.2 slug)
+    # once it has been validated end-to-end. `glm-4.6` is a safe placeholder.
+    glm_model: str = "glm-4.6"
+    glm_chat_temperature: float = 0.7
+    glm_analysis_temperature: float = 0.7
+
+    # Explicit override for the dynamic-subagents capability. None = use the
+    # provider default (kimi off / glm on). Set true/false to force it.
+    enable_dynamic_subagents: Optional[bool] = None
 
     # External search tools (P2)
     # When empty, the corresponding agent tool returns an explicit "not

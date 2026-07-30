@@ -55,10 +55,20 @@ async def lifespan(app: FastAPI):
     try:
         from app.services.embedding_service import ensure_vector_index
         from app.services.embedding_subscriber import install_embedding_subscriber
+        from app.services.file_rag_service import ensure_file_chunk_index
         await ensure_vector_index()
+        await ensure_file_chunk_index()
         install_embedding_subscriber()
     except Exception as e:
         logger.warning(f"Could not ensure vector index (non-fatal): {e}")
+
+    # Export-job reconciliation: a persisted job that isn't terminal lost its
+    # asyncio task in the restart — mark it failed so job reads stay truthful.
+    try:
+        from app.services.bp_export_service import mark_orphaned_jobs_failed
+        await mark_orphaned_jobs_failed()
+    except Exception as e:
+        logger.warning(f"Export job reconciliation failed (non-fatal): {e}")
 
     # Wire neo4j_agent events → WebSocket for live UI updates
     neo4j_agent = get_neo4j_agent()

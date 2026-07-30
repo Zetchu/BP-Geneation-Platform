@@ -159,3 +159,36 @@ def require_role(*roles: str):
         return user
 
     return _dep
+
+
+async def require_investor_access(
+    investor_id: str, user: CurrentUser = Depends(current_user)
+) -> CurrentUser:
+    """Path-scoped guard: the caller must BE the investor in the URL.
+
+    FastAPI binds ``investor_id`` from the route's path parameter. Admins
+    bypass (profile_id is None for them — same rule as investor_storage's
+    _check_access, which this generalises).
+    """
+    if user.is_admin:
+        return user
+    if user.is_investor and user.profile_id == investor_id:
+        return user
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Not authorised for this investor",
+    )
+
+
+async def require_entrepreneur_access(
+    entrepreneur_id: str, user: CurrentUser = Depends(current_user)
+) -> CurrentUser:
+    """Path-scoped guard: the caller must BE the entrepreneur in the URL."""
+    if user.is_admin:
+        return user
+    if user.is_entrepreneur and user.profile_id == entrepreneur_id:
+        return user
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Not authorised for this entrepreneur",
+    )

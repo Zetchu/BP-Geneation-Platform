@@ -4,19 +4,29 @@ Investor REST endpoints.
 Investor CRUD + BP visibility selector. Follow flow lives in P2 (added
 incrementally as the next slice).
 
-Trust model for v1: same as the entrepreneur module — `X-Investor-Id`
-header is trusted blindly. ⚠️ NOT safe for open production.
+Trust model: every identity-scoped route is guarded by a JWT dependency —
+`require_investor_access` / `require_entrepreneur_access` bind the path id to
+the logged-in user's profile (admins bypass). Service-auth headers remain
+usable for dev scripts while ENABLE_SERVICE_AUTH is on; set STUDIO_API_KEY (or
+disable service auth) in production or the header fallback is unkeyed.
 """
 
 from __future__ import annotations
 
 from typing import List, Optional
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from app.agents.neo4j_agent import get_neo4j_agent
+from app.core.auth_dependencies import (
+    CurrentUser,
+    current_user,
+    require_entrepreneur_access,
+    require_investor_access,
+    require_role,
+)
 from app.services.follow_service import get_follow_service
 from app.services.investor_service import (
     get_investor_service,
@@ -39,7 +49,7 @@ templates_router = APIRouter(prefix="/investor-templates", tags=["Investor Templ
 
 
 @templates_router.get("")
-async def list_templates():
+async def list_templates(user: CurrentUser = Depends(current_user)):
     """Return the list of available transform templates."""
     return {"templates": await get_transform_service().list_templates()}
 
@@ -62,7 +72,7 @@ class InvestorUpdate(BaseModel):
 
 
 @router.get("")
-async def list_investors():
+async def list_investors(user: CurrentUser = Depends(require_role("admin"))):
     svc = get_investor_service()
     if not svc.is_available():
         raise HTTPException(503, "Neo4j unavailable")
@@ -70,7 +80,9 @@ async def list_investors():
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
-async def create_investor(payload: InvestorCreate):
+async def create_investor(
+    payload: InvestorCreate, user: CurrentUser = Depends(require_role("admin"))
+):
     svc = get_investor_service()
     if not svc.is_available():
         raise HTTPException(503, "Neo4j unavailable")
@@ -86,7 +98,9 @@ async def create_investor(payload: InvestorCreate):
 
 
 @router.get("/{investor_id}")
-async def get_investor(investor_id: str):
+async def get_investor(
+    investor_id: str, user: CurrentUser = Depends(require_investor_access)
+):
     svc = get_investor_service()
     if not svc.is_available():
         raise HTTPException(503, "Neo4j unavailable")
@@ -97,7 +111,11 @@ async def get_investor(investor_id: str):
 
 
 @router.patch("/{investor_id}")
-async def update_investor(investor_id: str, payload: InvestorUpdate):
+async def update_investor(
+    investor_id: str,
+    payload: InvestorUpdate,
+    user: CurrentUser = Depends(require_investor_access),
+):
     svc = get_investor_service()
     if not svc.is_available():
         raise HTTPException(503, "Neo4j unavailable")
@@ -110,7 +128,9 @@ async def update_investor(investor_id: str, payload: InvestorUpdate):
 
 
 @router.delete("/{investor_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_investor(investor_id: str):
+async def delete_investor(
+    investor_id: str, user: CurrentUser = Depends(require_role("admin"))
+):
     svc = get_investor_service()
     if not svc.is_available():
         raise HTTPException(503, "Neo4j unavailable")
@@ -124,7 +144,12 @@ async def delete_investor(investor_id: str):
 
 
 @router.get("/{investor_id}/visible-bps")
-async def list_visible_bps(investor_id: str, limit: int = 50, offset: int = 0):
+async def list_visible_bps(
+    investor_id: str,
+    limit: int = 50,
+    offset: int = 0,
+    user: CurrentUser = Depends(require_investor_access),
+):
     """Return BPs the investor currently has read access to.
 
     Encodes the access rule via `visibility_service.visible_bps_for`.
@@ -142,7 +167,11 @@ class RAGSearchPayload(BaseModel):
 
 
 @router.post("/{investor_id}/search")
-async def investor_rag_search(investor_id: str, payload: RAGSearchPayload):
+async def investor_rag_search(
+    investor_id: str,
+    payload: RAGSearchPayload,
+    user: CurrentUser = Depends(require_investor_access),
+):
     """Hybrid tag-filter + embedding-rerank search over the investor's
     visible BP universe. Used by the investor workspace search bar."""
     svc = get_rag_service()
@@ -157,7 +186,11 @@ async def investor_rag_search(investor_id: str, payload: RAGSearchPayload):
 
 
 @router.get("/{investor_id}/bps/{bp_id}")
-async def get_visible_bp(investor_id: str, bp_id: str):
+async def get_visible_bp(
+    investor_id: str,
+    bp_id: str,
+    user: CurrentUser = Depends(require_investor_access),
+):
     """Read-only BP structure for investors. Visibility-gated.
 
     Returns 403 if the BP exists but is not visible to this investor,
@@ -192,14 +225,37 @@ class VisibilityUpdate(BaseModel):
     tier: str = Field(..., description="One of: private, followship, public")
 
 
+async def _require_bp_ownership(bp_id: str, user: CurrentUser) -> None:
+    """403 unless the logged-in entrepreneur owns the BP (admins bypass)."""
+    if user.is_admin:
+        return
+    from app.core.neo4j_db import neo4j_conn
+
+    rows = await neo4j_conn.execute_query(
+        """
+        MATCH (e:Entrepreneur {id: $eid, platform: 'bp_agent_studio'})
+              -[:HAS_BP]->(bp:BusinessPlan {id: $bp_id})
+        RETURN bp.id AS id
+        """,
+        {"eid": user.profile_id, "bp_id": bp_id},
+    )
+    if not rows:
+        raise HTTPException(403, "You do not own this business plan")
+
+
 @visibility_router.patch("/{bp_id}/visibility")
-async def set_bp_visibility(bp_id: str, payload: VisibilityUpdate):
+async def set_bp_visibility(
+    bp_id: str,
+    payload: VisibilityUpdate,
+    user: CurrentUser = Depends(require_role("entrepreneur", "admin")),
+):
     if payload.tier not in VALID_VISIBILITY_VALUES:
         raise HTTPException(
             400,
             f"Invalid tier '{payload.tier}'. Must be one of "
             f"{sorted(VALID_VISIBILITY_VALUES)}.",
         )
+    await _require_bp_ownership(bp_id, user)
     vsvc = get_visibility_service()
     if not vsvc.is_available():
         raise HTTPException(503, "Neo4j unavailable")
@@ -210,7 +266,7 @@ async def set_bp_visibility(bp_id: str, payload: VisibilityUpdate):
 
 
 @visibility_router.get("/{bp_id}/visibility")
-async def get_bp_visibility(bp_id: str):
+async def get_bp_visibility(bp_id: str, user: CurrentUser = Depends(current_user)):
     vsvc = get_visibility_service()
     if not vsvc.is_available():
         raise HTTPException(503, "Neo4j unavailable")
@@ -258,6 +314,7 @@ async def request_follow(
     investor_id: str,
     entrepreneur_id: str,
     payload: Optional[FollowMessage] = None,
+    user: CurrentUser = Depends(require_investor_access),
 ):
     svc = _ensure_follow_service()
     rec = await svc.request_follow(
@@ -274,7 +331,11 @@ async def request_follow(
 @follow_router.post(
     "/entrepreneurs/{entrepreneur_id}/follow-requests/{investor_id}/accept"
 )
-async def accept_follow(entrepreneur_id: str, investor_id: str):
+async def accept_follow(
+    entrepreneur_id: str,
+    investor_id: str,
+    user: CurrentUser = Depends(require_entrepreneur_access),
+):
     svc = _ensure_follow_service()
     rec = await svc.accept_follow(entrepreneur_id, investor_id)
     if rec is None:
@@ -286,7 +347,11 @@ async def accept_follow(entrepreneur_id: str, investor_id: str):
 @follow_router.post(
     "/entrepreneurs/{entrepreneur_id}/follow-requests/{investor_id}/deny"
 )
-async def deny_follow(entrepreneur_id: str, investor_id: str):
+async def deny_follow(
+    entrepreneur_id: str,
+    investor_id: str,
+    user: CurrentUser = Depends(require_entrepreneur_access),
+):
     svc = _ensure_follow_service()
     rec = await svc.deny_follow(entrepreneur_id, investor_id)
     if rec is None:
@@ -298,7 +363,11 @@ async def deny_follow(entrepreneur_id: str, investor_id: str):
 @follow_router.post(
     "/entrepreneurs/{entrepreneur_id}/active-followers/{investor_id}/revoke"
 )
-async def revoke_follow(entrepreneur_id: str, investor_id: str):
+async def revoke_follow(
+    entrepreneur_id: str,
+    investor_id: str,
+    user: CurrentUser = Depends(require_entrepreneur_access),
+):
     svc = _ensure_follow_service()
     rec = await svc.revoke_follow(entrepreneur_id, investor_id)
     if rec is None:
@@ -312,6 +381,7 @@ async def invite_investor(
     entrepreneur_id: str,
     investor_id: str,
     payload: Optional[FollowMessage] = None,
+    user: CurrentUser = Depends(require_entrepreneur_access),
 ):
     svc = _ensure_follow_service()
     rec = await svc.invite_investor(
@@ -326,7 +396,10 @@ async def invite_investor(
 
 # pending requests (entrepreneur side — feeds FollowRequestPanel)
 @follow_router.get("/entrepreneurs/{entrepreneur_id}/follow-requests")
-async def list_pending_follow_requests(entrepreneur_id: str):
+async def list_pending_follow_requests(
+    entrepreneur_id: str,
+    user: CurrentUser = Depends(require_entrepreneur_access),
+):
     svc = _ensure_follow_service()
     rows = await svc.list_pending_for_entrepreneur(entrepreneur_id)
     return {"entrepreneur_id": entrepreneur_id, "count": len(rows), "requests": rows}
@@ -334,7 +407,10 @@ async def list_pending_follow_requests(entrepreneur_id: str):
 
 # active followers (entrepreneur side — "who has access")
 @follow_router.get("/entrepreneurs/{entrepreneur_id}/active-followers")
-async def list_active_followers(entrepreneur_id: str):
+async def list_active_followers(
+    entrepreneur_id: str,
+    user: CurrentUser = Depends(require_entrepreneur_access),
+):
     svc = _ensure_follow_service()
     rows = await svc.list_active_for_entrepreneur(entrepreneur_id)
     return {"entrepreneur_id": entrepreneur_id, "count": len(rows), "followers": rows}
@@ -364,7 +440,12 @@ class TransformPayload(BaseModel):
 
 
 @router.post("/{investor_id}/bps/{bp_id}/transform", status_code=status.HTTP_201_CREATED)
-async def transform_bp(investor_id: str, bp_id: str, payload: TransformPayload):
+async def transform_bp(
+    investor_id: str,
+    bp_id: str,
+    payload: TransformPayload,
+    user: CurrentUser = Depends(require_investor_access),
+):
     if not payload.template_id and not payload.doc_ids:
         raise HTTPException(400, "Provide either template_id or doc_ids.")
 
@@ -435,13 +516,19 @@ async def transform_bp(investor_id: str, bp_id: str, payload: TransformPayload):
 
 
 @router.get("/{investor_id}/artefacts")
-async def list_artefacts(investor_id: str):
+async def list_artefacts(
+    investor_id: str, user: CurrentUser = Depends(require_investor_access)
+):
     rows = await get_transform_service().list_artefacts(investor_id)
     return {"investor_id": investor_id, "count": len(rows), "artefacts": rows}
 
 
 @router.get("/{investor_id}/artefacts/{artefact_id}/download")
-async def download_artefact(investor_id: str, artefact_id: str):
+async def download_artefact(
+    investor_id: str,
+    artefact_id: str,
+    user: CurrentUser = Depends(require_investor_access),
+):
     svc = get_transform_service()
     meta = await svc.get_artefact(investor_id, artefact_id)
     if not meta:
@@ -460,7 +547,11 @@ async def download_artefact(investor_id: str, artefact_id: str):
     "/{investor_id}/artefacts/{artefact_id}",
     status_code=status.HTTP_204_NO_CONTENT,
 )
-async def delete_artefact(investor_id: str, artefact_id: str):
+async def delete_artefact(
+    investor_id: str,
+    artefact_id: str,
+    user: CurrentUser = Depends(require_investor_access),
+):
     ok = await get_transform_service().delete_artefact(investor_id, artefact_id)
     if not ok:
         raise HTTPException(404, "Artefact not found")
@@ -476,7 +567,9 @@ class SavedSearchPayload(BaseModel):
 
 
 @router.get("/{investor_id}/saved-searches")
-async def list_saved_searches(investor_id: str):
+async def list_saved_searches(
+    investor_id: str, user: CurrentUser = Depends(require_investor_access)
+):
     rows = await get_saved_search_service().list(investor_id)
     return {"investor_id": investor_id, "count": len(rows), "saved": rows}
 
@@ -484,7 +577,11 @@ async def list_saved_searches(investor_id: str):
 @router.post(
     "/{investor_id}/saved-searches", status_code=status.HTTP_201_CREATED
 )
-async def create_saved_search(investor_id: str, payload: SavedSearchPayload):
+async def create_saved_search(
+    investor_id: str,
+    payload: SavedSearchPayload,
+    user: CurrentUser = Depends(require_investor_access),
+):
     if not payload.name.strip() or not payload.query.strip():
         raise HTTPException(400, "name and query must be non-empty")
     rec = await get_saved_search_service().create(
@@ -501,7 +598,11 @@ async def create_saved_search(investor_id: str, payload: SavedSearchPayload):
     "/{investor_id}/saved-searches/{search_id}",
     status_code=status.HTTP_204_NO_CONTENT,
 )
-async def delete_saved_search(investor_id: str, search_id: str):
+async def delete_saved_search(
+    investor_id: str,
+    search_id: str,
+    user: CurrentUser = Depends(require_investor_access),
+):
     ok = await get_saved_search_service().delete(investor_id, search_id)
     if not ok:
         raise HTTPException(404, "Saved search not found")
@@ -510,7 +611,11 @@ async def delete_saved_search(investor_id: str, search_id: str):
 
 # investor's perspective on their follows
 @follow_router.get("/investors/{investor_id}/follows")
-async def list_follows_for_investor(investor_id: str, status: Optional[str] = None):
+async def list_follows_for_investor(
+    investor_id: str,
+    status: Optional[str] = None,
+    user: CurrentUser = Depends(require_investor_access),
+):
     svc = _ensure_follow_service()
     try:
         rows = await svc.list_follows_for_investor(investor_id, status=status)

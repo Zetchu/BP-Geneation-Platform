@@ -25,37 +25,11 @@ from langgraph.checkpoint.memory import MemorySaver
 from deepagents import create_deep_agent
 
 from app.core.config import settings
+from app.core.llm_provider import build_chat_model, subagents_config
 from app.deepagents.admin_prompts import ADMIN_SYSTEM_PROMPT
 from app.services.tagging_service import get_tagging_service
 
 logger = logging.getLogger(__name__)
-
-
-_DISABLED_SUBAGENT = {
-    "name": "general-purpose",
-    "description": "DISABLED. Do not call the task tool — handle all work directly.",
-    "system_prompt": "Return immediately with: 'task tool is disabled in this app.'",
-    "tools": [],
-}
-
-
-def _get_model():
-    from langchain.chat_models import init_chat_model
-
-    api_key = settings.deep_agent_api_key or settings.kimi_api_key
-    api_base = settings.deep_agent_api_base or settings.kimi_api_base
-    if not api_key:
-        raise ValueError("No API key configured for admin agent")
-    os.environ.setdefault("OPENAI_API_KEY", api_key)
-    os.environ.setdefault("OPENAI_API_BASE", api_base)
-    return init_chat_model(
-        settings.deep_agent_model,
-        api_key=api_key,
-        base_url=api_base,
-        temperature=settings.kimi_chat_temperature,
-        extra_body={"thinking": {"type": "disabled"}},
-        parallel_tool_calls=False,
-    )
 
 
 def _build_tools() -> list:
@@ -148,13 +122,15 @@ def _build_tools() -> list:
 def create_admin_agent():
     tools = _build_tools()
     return create_deep_agent(
-        model=_get_model(),
+        # Admin agent does no web search and never registers the `$web_search`
+        # shim, so build its model with native search OFF.
+        model=build_chat_model("agent", enable_native_search=False),
         tools=tools,
         system_prompt=ADMIN_SYSTEM_PROMPT,
         name="admin-tag-agent",
         debug=settings.debug,
         checkpointer=MemorySaver(),
-        subagents=[_DISABLED_SUBAGENT],
+        subagents=subagents_config(),
     ).with_config({"recursion_limit": 100})
 
 

@@ -128,7 +128,7 @@ pip install -r requirements.txt
 cp .env.example .env
 # Edit .env — set NEO4J_*, KIMI_API_KEY, JWT_SECRET, etc.
 
-uvicorn app.main:app --reload --port 8000
+uvicorn app.main:app --reload --port 8001
 ```
 
 The startup banner tells you the auth mode:
@@ -146,7 +146,7 @@ npm install
 npm run dev   # http://localhost:5174
 ```
 
-Vite proxies `/api/*` to `:8000`, so you can use the app without setting
+Vite proxies `/api/*` to `:8001`, so you can use the app without setting
 `VITE_API_URL`.
 
 ### First user
@@ -161,7 +161,7 @@ For an admin account in dev, use the API directly (admin signup is gated
 behind `ENABLE_SERVICE_AUTH=true` and protected by `STUDIO_API_KEY` if set):
 
 ```bash
-curl -X POST http://localhost:8000/api/v1/auth/signup \
+curl -X POST http://localhost:8001/api/v1/auth/signup \
      -H "Content-Type: application/json" \
      -d '{"email":"admin@dev.local","password":"changeme","role":"admin"}'
 ```

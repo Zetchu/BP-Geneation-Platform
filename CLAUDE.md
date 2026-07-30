@@ -9,19 +9,40 @@ BP Agent Studio is the AI-powered Business Plan generation platform — entrepre
 
 ### Data Architecture
 - **Neo4j Only**: No PostgreSQL - all data stored in Neo4j graph database
-- **Graph Model**: Entrepreneur → BusinessPlan → Tab → Card
-- **No Auth**: Simplified flow without JWT authentication
+- **Graph Model**: Entrepreneur → BusinessPlan → Tab → Card (+ DataRoom/Folder/File,
+  FileChunk vector-RAG nodes, ExportJob durability nodes, Investor/artefacts)
+- **Auth**: JWT (HttpOnly `bpas_jwt` cookie) with roles entrepreneur/investor/admin.
+  Identity-scoped routes use `require_investor_access`/`require_entrepreneur_access`
+  (path id must match the JWT profile; admins bypass). Service-auth headers
+  (X-API-Key + X-*-Id) remain for dev scripts — set `STUDIO_API_KEY` (or disable
+  `ENABLE_SERVICE_AUTH`) in production or the header fallback is unkeyed.
+
+### LLM Provider Abstraction
+- **`app/core/llm_provider.py`** is the ONE model factory (`build_chat_model`),
+  capability-driven: Kimi K2.6 default (locked temp 0.6, thinking disabled,
+  native `$web_search` shim, dynamic subagents OFF) vs GLM (z.ai, free temp,
+  Tavily search, dynamic subagents ON). Switch via `LLM_PROVIDER=glm` + `GLM_API_KEY`.
 
 ### Agent Architecture
-- **BPCopilotAgent**: Entrepreneur-side Deep Agent on Kimi K2.6 (instant mode via LangChain)
-- **InvestorAgent**: Investor-side Deep Agent on K2.6 (read-only on BPs, audit/memo/transform/RAG/fact-check)
+- **BPCopilotAgent**: Entrepreneur-side Deep Agent (instant mode via LangChain)
+- **InvestorAgent**: Investor-side Deep Agent (read-only on BPs, audit/memo/transform/RAG/fact-check)
 - **AdminAgent**: Tag-governance Deep Agent — promotes/merges proposed tags into the master vocabulary (P6)
-- **Tool Handlers**: Functions for updating BP content in Neo4j
+- **Readiness engine**: `app/core/bp_spec.py` (canonical section spec) +
+  `app/services/readiness_service.py` — deterministic 0-100 investor-readiness
+  score (no LLM in the hot path), exposed as the `check_bp_readiness` agent tool
+  and `GET .../business-plans/{bp_id}/readiness`; powers the workspace meter +
+  sidebar section-status pills
+- **Data-room intelligence**: uploads get an LLM summary (`build_chat_model("analysis")`)
+  and are chunk-embedded into the `filechunk_embedding_idx` vector index
+  (`app/services/file_rag_service.py`); the agent searches them via `search_data_room`
 
 ### Frontend
-- **Selection Page**: New/existing entrepreneur selection
-- **Workspace Page**: BP viewer + CopilotKit sidebar chat
-- **No Login**: Direct access, entrepreneur ID stored in sessionStorage
+- **Auth pages**: landing/login/signup; RouteGuard pins investors to their own URLs
+- **Workspace Page**: BP viewer + readiness strip + status-pill sidebar +
+  CopilotKit sidebar chat + primary "Investor Pack" header CTA
+- **Design system**: CSS-var tokens (bg/ink/accent/border + semantic), Geist +
+  Instrument Serif, `components/ui/` primitives (Button/Badge/Dialog/Dropzone/…),
+  persona accents via `data-accent` on `<html>` (investor routes set `forest`)
 
 ## Tech Stack
 

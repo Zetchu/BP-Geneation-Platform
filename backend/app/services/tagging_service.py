@@ -738,26 +738,33 @@ async def _call_kimi_json(
     Returns None on any failure — the caller treats that as "no suggestions".
     """
     import httpx
+    from app.core.llm_provider import get_active_provider
 
-    api_key = settings.deep_agent_api_key or settings.kimi_api_key
-    api_base = settings.deep_agent_api_base or settings.kimi_api_base
+    caps = get_active_provider()
+    api_key = caps.api_key
+    api_base = caps.api_base
     if not api_key:
         logger.warning("No API key for tagging LLM call")
         return None
 
     payload = {
-        "model": settings.deep_agent_model.split(":", 1)[-1],  # strip `openai:`
+        "model": caps.model_id,
         "messages": [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_prompt},
         ],
-        # Kimi K2.6 instant mode constraints (same as K2.5):
-        #   - temperature MUST be 0.6 when thinking is disabled
-        #   - response_format json_object requires temperature=1 (thinking on)
-        # We pick instant mode and parse JSON ourselves.
-        "temperature": settings.kimi_chat_temperature,
-        "thinking": {"type": "disabled"},
+        # Provider-aware. Kimi: instant mode (temp 0.6 + `thinking` disabled —
+        # Kimi requires 0.6 when thinking is off; JSON mode would need thinking
+        # on, so we parse JSON ourselves). GLM: free temperature, no `thinking`.
+        # Raw httpx call, so `thinking` goes top-level (not extra_body).
+        "temperature": (
+            caps.locked_temperature
+            if caps.locked_temperature is not None
+            else caps.chat_temperature
+        ),
     }
+    if caps.requires_thinking_disabled:
+        payload["thinking"] = {"type": "disabled"}
     headers = {
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",

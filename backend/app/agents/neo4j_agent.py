@@ -1229,7 +1229,9 @@ class Neo4jAgent(BaseAgent):
             OPTIONAL MATCH (conv)-[:HAS_MESSAGE]->(msg:Message)
             OPTIONAL MATCH (dr:DataRoom {business_plan_id: $bp_id, platform: $platform})
             OPTIONAL MATCH (dr)-[:CONTAINS*0..]->(drnode)
-            DETACH DELETE bp, t, c, d, conv, msg, dr, drnode
+            OPTIONAL MATCH (ej:ExportJob {business_plan_id: $bp_id, platform: $platform})
+            OPTIONAL MATCH (fc:FileChunk {business_plan_id: $bp_id, platform: $platform})
+            DETACH DELETE bp, t, c, d, conv, msg, dr, drnode, ej, fc
             RETURN true AS deleted
             """
             return await neo4j_conn.execute_query(query, {

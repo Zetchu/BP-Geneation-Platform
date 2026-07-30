@@ -16,7 +16,7 @@ export function AppRouter() {
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <Loader2 className="w-8 h-8 animate-spin text-gray-400" />
+        <Loader2 className="w-8 h-8 animate-spin text-ink-faint" />
       </div>
     );
   }
@@ -34,7 +34,7 @@ export function AppRouter() {
       <div className="min-h-screen flex items-center justify-center p-8">
         <div className="text-center max-w-md">
           <h1 className="text-xl font-semibold mb-2">No profile attached</h1>
-          <p className="text-sm text-gray-600">
+          <p className="text-sm text-ink-muted">
             Your account exists but has no entrepreneur/investor profile.
             An admin must attach one for you.
           </p>

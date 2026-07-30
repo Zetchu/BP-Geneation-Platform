@@ -181,6 +181,15 @@ class Neo4jConnection:
             CREATE INDEX cardversion_id IF NOT EXISTS
             FOR (v:CardVersion) ON (v.id)
             """,
+            # Export jobs — durable Investor Pack job state
+            """
+            CREATE CONSTRAINT exportjob_id_unique IF NOT EXISTS
+            FOR (j:ExportJob) REQUIRE j.id IS UNIQUE
+            """,
+            """
+            CREATE INDEX exportjob_bp IF NOT EXISTS
+            FOR (j:ExportJob) ON (j.business_plan_id, j.platform)
+            """,
             # Uniqueness constraints — prevent duplicate IDs across the platform
             """
             CREATE CONSTRAINT entrepreneur_id_unique IF NOT EXISTS

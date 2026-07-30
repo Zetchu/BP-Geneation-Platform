@@ -13,6 +13,7 @@ import uuid
 import logging
 
 from app.core.neo4j_db import neo4j_conn
+from app.core.bp_spec import default_tabs
 
 logger = logging.getLogger(__name__)
 
@@ -20,17 +21,10 @@ logger = logging.getLogger(__name__)
 PLATFORM = "bp_agent_studio"
 
 
-# Default tab structure for business plans
-DEFAULT_TABS = [
-    {"name": "Executive Summary", "slug": "executive-summary", "order_index": 0, "icon": "FileText"},
-    {"name": "Problem & Solution", "slug": "problem-solution", "order_index": 1, "icon": "Lightbulb"},
-    {"name": "Market Analysis", "slug": "market-analysis", "order_index": 2, "icon": "TrendingUp"},
-    {"name": "Business Model", "slug": "business-model", "order_index": 3, "icon": "Briefcase"},
-    {"name": "Go-to-Market", "slug": "go-to-market", "order_index": 4, "icon": "Rocket"},
-    {"name": "Team", "slug": "team", "order_index": 5, "icon": "Users"},
-    {"name": "Financials", "slug": "financials", "order_index": 6, "icon": "DollarSign"},
-    {"name": "Funding Request", "slug": "funding-request", "order_index": 7, "icon": "Target"},
-]
+# Default tab structure for business plans — derives from the canonical BP spec
+# (app.core.bp_spec) so the section set has a single source of truth shared with
+# the readiness engine and doc extraction.
+DEFAULT_TABS = default_tabs()
 
 
 class EntrepreneurService:
@@ -645,7 +639,9 @@ class EntrepreneurService:
         MATCH (bp:BusinessPlan {id: $bp_id, platform: $platform})
         OPTIONAL MATCH (bp)-[:HAS_TAB]->(t:Tab {platform: $platform})
         OPTIONAL MATCH (t)-[:HAS_CARD]->(c:Card)
-        DETACH DELETE bp, t, c
+        OPTIONAL MATCH (ej:ExportJob {business_plan_id: $bp_id, platform: $platform})
+        OPTIONAL MATCH (fc:FileChunk {business_plan_id: $bp_id, platform: $platform})
+        DETACH DELETE bp, t, c, ej, fc
         """
         await neo4j_conn.execute_query(query, {"bp_id": bp_id, "platform": PLATFORM})
         return True

@@ -189,7 +189,7 @@ async def generate_investor_pack(bp_id: str, entrepreneur_id: str | None = None)
 async def get_export_job(job_id: str):
     """Fetch the current state of an export job."""
     from app.services.bp_export_service import get_job
-    job = get_job(job_id)
+    job = await get_job(job_id)
     if not job:
         raise HTTPException(status_code=404, detail="Export job not found")
     return job.as_dict()
@@ -211,7 +211,7 @@ async def get_last_export(bp_id: str):
 async def list_bp_export_jobs(bp_id: str):
     """Debug / history helper — returns all jobs we know about for this BP."""
     from app.services.bp_export_service import list_jobs_for_bp
-    return {"jobs": [j.as_dict() for j in list_jobs_for_bp(bp_id)]}
+    return {"jobs": [j.as_dict() for j in await list_jobs_for_bp(bp_id)]}
 
 
 @router.get("/investor-pack/template-info")

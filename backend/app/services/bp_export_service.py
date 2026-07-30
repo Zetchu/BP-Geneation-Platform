@@ -66,16 +66,175 @@ class ExportJob:
         }
 
 
-# In-memory job registry. Keyed by job_id. Cleared on process restart.
+# In-memory job registry. Keyed by job_id. The authoritative object for a
+# RUNNING job (mutated in-place on the event loop); every transition is also
+# written through to an (:ExportJob) node so jobs survive a restart.
 _JOBS: Dict[str, ExportJob] = {}
 
+# Strong references to in-flight background tasks — asyncio's loop keeps only
+# weak refs, so unreferenced tasks can be garbage-collected mid-flight.
+_BG_TASKS: set = set()
 
-def get_job(job_id: str) -> Optional[ExportJob]:
-    return _JOBS.get(job_id)
+
+# ---------------------------------------------------------------------------
+# Durability — (:BusinessPlan)-[:HAS_EXPORT_JOB]->(:ExportJob)
+# ---------------------------------------------------------------------------
+
+async def _persist_job(job: ExportJob) -> None:
+    """Best-effort write-through of the job to Neo4j.
+
+    Never raises: a Neo4j hiccup must not fail an export whose rendering
+    succeeded (same posture as the WS publish guard in `_emit`). `files` is a
+    list of dicts, which Neo4j node properties can't hold — stored as JSON.
+    Datetimes are stored as ISO strings so rehydrated jobs serialize
+    byte-identically to live ones in `as_dict()`.
+    """
+    import json as _json
+
+    from app.agents.neo4j_agent import PLATFORM
+    from app.core.neo4j_db import neo4j_conn
+
+    try:
+        # MERGE the job FIRST so state always persists even if the BP node is
+        # gone (deleted mid-export) — the relationship attaches only when the
+        # BP still exists.
+        await neo4j_conn.execute_query(
+            """
+            MERGE (j:ExportJob {id: $job_id, platform: $platform})
+            SET j.business_plan_id = $bp_id,
+                j.entrepreneur_id = $entrepreneur_id,
+                j.status = $status,
+                j.step = $step,
+                j.progress = $progress,
+                j.folder_path = $folder_path,
+                j.files_json = $files_json,
+                j.error = $error,
+                j.started_at = $started_at,
+                j.finished_at = $finished_at
+            WITH j
+            OPTIONAL MATCH (bp:BusinessPlan {id: $bp_id, platform: $platform})
+            FOREACH (b IN CASE WHEN bp IS NULL THEN [] ELSE [bp] END |
+                MERGE (b)-[:HAS_EXPORT_JOB]->(j))
+            """,
+            {
+                "bp_id": job.bp_id,
+                "platform": PLATFORM,
+                "job_id": job.job_id,
+                "entrepreneur_id": job.entrepreneur_id,
+                "status": job.status,
+                "step": job.step,
+                "progress": job.progress,
+                "folder_path": job.folder_path,
+                "files_json": _json.dumps(job.files or []),
+                "error": job.error,
+                "started_at": job.started_at.isoformat(),
+                "finished_at": job.finished_at.isoformat() if job.finished_at else None,
+            },
+        )
+    except Exception as e:
+        logger.warning(f"[export:{job.job_id}] job persist failed (non-fatal): {e}")
 
 
-def list_jobs_for_bp(bp_id: str) -> List[ExportJob]:
-    return [j for j in _JOBS.values() if j.bp_id == bp_id]
+def _job_from_row(row: Dict[str, Any]) -> ExportJob:
+    """Rebuild an ExportJob from a persisted (:ExportJob) node's properties."""
+    import json as _json
+
+    started_raw = row.get("started_at")
+    finished_raw = row.get("finished_at")
+    return ExportJob(
+        job_id=row["id"],
+        bp_id=row.get("business_plan_id", ""),
+        entrepreneur_id=row.get("entrepreneur_id"),
+        status=row.get("status", "failed"),
+        step=row.get("step", ""),
+        progress=int(row.get("progress") or 0),
+        folder_path=row.get("folder_path"),
+        files=_json.loads(row.get("files_json") or "[]"),
+        error=row.get("error"),
+        started_at=(
+            datetime.fromisoformat(started_raw)
+            if started_raw
+            else datetime.now(timezone.utc)
+        ),
+        finished_at=datetime.fromisoformat(finished_raw) if finished_raw else None,
+    )
+
+
+async def get_job(job_id: str) -> Optional[ExportJob]:
+    """Read-through: the in-memory object is authoritative for running jobs
+    (it may be one `_emit` ahead of the persisted row); fall back to Neo4j for
+    jobs from before a restart."""
+    live = _JOBS.get(job_id)
+    if live is not None:
+        return live
+    from app.agents.neo4j_agent import PLATFORM
+    from app.core.neo4j_db import neo4j_conn
+
+    try:
+        rows = await neo4j_conn.execute_query(
+            "MATCH (j:ExportJob {id: $job_id, platform: $platform}) RETURN j",
+            {"job_id": job_id, "platform": PLATFORM},
+        )
+    except Exception as e:
+        logger.warning(f"[export] job load failed: {e}")
+        return None
+    if not rows:
+        return None
+    return _job_from_row(dict(rows[0]["j"]))
+
+
+async def list_jobs_for_bp(bp_id: str) -> List[ExportJob]:
+    """Persisted rows overlaid by in-memory jobs (in-memory wins), newest first."""
+    from app.agents.neo4j_agent import PLATFORM
+    from app.core.neo4j_db import neo4j_conn
+
+    by_id: Dict[str, ExportJob] = {}
+    try:
+        rows = await neo4j_conn.execute_query(
+            """
+            MATCH (j:ExportJob {business_plan_id: $bp_id, platform: $platform})
+            RETURN j ORDER BY j.started_at DESC LIMIT 50
+            """,
+            {"bp_id": bp_id, "platform": PLATFORM},
+        )
+        for row in rows:
+            job = _job_from_row(dict(row["j"]))
+            by_id[job.job_id] = job
+    except Exception as e:
+        logger.warning(f"[export] job list load failed: {e}")
+    for j in _JOBS.values():
+        if j.bp_id == bp_id:
+            by_id[j.job_id] = j
+    return sorted(by_id.values(), key=lambda j: j.started_at, reverse=True)
+
+
+async def mark_orphaned_jobs_failed() -> int:
+    """Startup reconciliation: a persisted job that isn't terminal has no
+    asyncio task anymore (the process restarted mid-export) — mark it failed
+    so GET /export/jobs/{id} stays truthful."""
+    from app.agents.neo4j_agent import PLATFORM
+    from app.core.neo4j_db import neo4j_conn
+
+    try:
+        rows = await neo4j_conn.execute_query(
+            """
+            MATCH (j:ExportJob {platform: $platform})
+            WHERE NOT j.status IN ['complete', 'failed']
+            SET j.status = 'failed',
+                j.step = 'Export interrupted',
+                j.error = 'Server restarted during export',
+                j.finished_at = $now
+            RETURN count(j) AS n
+            """,
+            {"platform": PLATFORM, "now": datetime.now(timezone.utc).isoformat()},
+        )
+        n = rows[0]["n"] if rows else 0
+        if n:
+            logger.info(f"[export] marked {n} orphaned export job(s) as failed")
+        return n
+    except Exception as e:
+        logger.warning(f"[export] orphan reconciliation failed: {e}")
+        return 0
 
 
 # ---------------------------------------------------------------------------
@@ -103,6 +262,8 @@ async def _emit(job: ExportJob, status: str, step: str, progress: int, **extra: 
         )
     except Exception as e:
         logger.warning(f"[export:{job.job_id}] WS publish failed: {e}")
+    # Write-through so the job survives a restart (best-effort, never raises).
+    await _persist_job(job)
 
 
 def _timestamp_folder_name() -> str:
@@ -296,7 +457,17 @@ def enqueue_investor_pack(bp_id: str, entrepreneur_id: Optional[str] = None) -> 
     job_id = str(uuid.uuid4())
     job = ExportJob(job_id=job_id, bp_id=bp_id, entrepreneur_id=entrepreneur_id)
     _JOBS[job_id] = job
-    asyncio.create_task(run_investor_pack_job(job))
+
+    # Persist the 'pending' row BEFORE the job runs — serialized in one task
+    # so it can never race (and clobber) a later write-through from _emit.
+    async def _start() -> None:
+        await _persist_job(job)
+        await run_investor_pack_job(job)
+
+    # Keep a strong reference: the loop only holds weak refs to tasks.
+    task = asyncio.create_task(_start())
+    _BG_TASKS.add(task)
+    task.add_done_callback(_BG_TASKS.discard)
     logger.info(f"[export:{job_id}] enqueued for bp={bp_id}")
     return job
 

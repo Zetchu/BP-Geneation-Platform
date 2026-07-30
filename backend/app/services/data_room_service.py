@@ -11,6 +11,7 @@ On failure, Neo4j changes are rolled back.
 Both users (via REST API) and agents (via LangChain tools) call into this service.
 """
 
+import asyncio
 import os
 import uuid
 import shutil
@@ -164,15 +165,28 @@ class DataRoomService:
         if folder_path == "/":
             raise ValueError("Cannot delete root folder")
 
-        # Get all files under this folder for filesystem cleanup
+        # Get all files under this folder for filesystem + chunk cleanup
         files = await neo4j_conn.execute_query(
             """
             MATCH (root:Folder {business_plan_id: $bp_id, path: $path, platform: $platform})
             MATCH (root)-[:CONTAINS*0..]->(file:File)
-            RETURN file.storage_path AS storage_path
+            RETURN file.id AS id, file.storage_path AS storage_path
             """,
             {"bp_id": bp_id, "path": folder_path, "platform": PLATFORM},
         )
+
+        # Remove RAG chunks for every descendant file BEFORE the node delete —
+        # DETACH DELETE below only severs HAS_CHUNK, leaving chunks orphaned
+        # (and still searchable) otherwise.
+        file_ids = [f["id"] for f in files if f.get("id")]
+        if file_ids:
+            try:
+                await neo4j_conn.execute_query(
+                    "MATCH (c:FileChunk) WHERE c.file_id IN $ids DETACH DELETE c",
+                    {"ids": file_ids},
+                )
+            except Exception as e:
+                logger.warning(f"[file-rag] folder chunk cleanup failed: {e}")
 
         # Delete all nodes (folder + descendants + files)
         await neo4j_conn.execute_query(
@@ -221,6 +235,19 @@ class DataRoomService:
             {"bp_id": bp_id, "platform": PLATFORM, "old_path": folder_path,
              "new_path": new_path, "new_name": new_name},
         )
+
+        # Keep RAG chunks' denormalized paths in sync with the moved files.
+        try:
+            await neo4j_conn.execute_query(
+                """
+                MATCH (f:Folder {business_plan_id: $bp_id, path: $new_path, platform: $platform})
+                MATCH (f)-[:CONTAINS*1..]->(child:File)-[:HAS_CHUNK]->(c:FileChunk)
+                SET c.file_path = child.path
+                """,
+                {"bp_id": bp_id, "new_path": new_path, "platform": PLATFORM},
+            )
+        except Exception as e:
+            logger.warning(f"[file-rag] chunk path sync failed after folder rename: {e}")
 
         return {"old_path": folder_path, "new_path": new_path, "new_name": new_name}
 
@@ -316,11 +343,17 @@ class DataRoomService:
             await neo4j_conn.execute_query("MATCH (f:File {id: $id}) DETACH DELETE f", {"id": file_id})
             raise IOError(f"Failed to save file: {e}")
 
-        # Phase 3: Generate summary (best-effort, doesn't fail upload)
+        # Phase 3: Extract + summarize (best-effort, doesn't fail upload).
+        # One extraction feeds both the LLM summary and the RAG chunk index.
         summary = None
         if not skip_summary:
             try:
-                summary = await self._generate_summary(storage_path, filename, ext)
+                text, extract_meta = await self._extract_text(storage_path, filename, ext)
+                # SkillResult.fail doesn't raise — a no-text, no-meta result IS
+                # a failed extraction and must not be stamped 'extracted'.
+                if text is None and not extract_meta:
+                    raise ValueError("extraction produced no text")
+                summary = await self._summarize_text(text, extract_meta, filename)
                 await neo4j_conn.execute_query(
                     """
                     MATCH (f:File {id: $id})
@@ -328,6 +361,13 @@ class DataRoomService:
                     """,
                     {"id": file_id, "summary": summary},
                 )
+                if text:
+                    # Fire-and-forget: embedding must not block the response
+                    # (same posture as doc_classifier's schedule_classify).
+                    from app.services import file_rag_service
+                    asyncio.get_event_loop().create_task(
+                        file_rag_service.index_file(bp_id, file_id, filename, full_path, text)
+                    )
             except Exception as e:
                 logger.warning(f"Summary generation failed for {filename}: {e}")
                 await neo4j_conn.execute_query(
@@ -377,6 +417,18 @@ class DataRoomService:
             {"id": result["id"], "summary": summary},
         )
         result["markdown_summary"] = summary
+
+        # Index agent-written text for semantic search (fire-and-forget).
+        try:
+            from app.services import file_rag_service
+            asyncio.get_event_loop().create_task(
+                file_rag_service.index_file(
+                    bp_id, result["id"], result["name"], result["path"], content
+                )
+            )
+        except Exception as e:
+            logger.warning(f"[file-rag] could not schedule indexing: {e}")
+
         return result
 
     async def update_file(
@@ -404,24 +456,39 @@ class DataRoomService:
         with open(n["storage_path"], "wb") as fh:
             fh.write(new_content)
 
-        # Regenerate summary
+        # Regenerate summary + re-index chunks
+        reindex_text: Optional[str] = None
         if new_summary is None:
             try:
-                if n["ext"] in ("md", "txt"):
-                    new_summary = self._short_text_summary(new_content.decode("utf-8", errors="replace"))
-                else:
-                    new_summary = await self._generate_summary(n["storage_path"], n["name"], n["ext"])
+                text, extract_meta = await self._extract_text(n["storage_path"], n["name"], n["ext"])
+                new_summary = await self._summarize_text(text, extract_meta, n["name"])
+                reindex_text = text
             except Exception as e:
                 logger.warning(f"Summary regen failed for {n['name']}: {e}")
                 new_summary = None
+        elif n["ext"] in ("md", "txt", "json", "csv", "py", "log"):
+            # Caller supplied the summary but the content changed — the old
+            # chunks are stale for every directly-readable text type.
+            reindex_text = new_content.decode("utf-8", errors="replace")
+        if reindex_text:
+            try:
+                from app.services import file_rag_service
+                asyncio.get_event_loop().create_task(
+                    file_rag_service.index_file(bp_id, n["id"], n["name"], file_path, reindex_text)
+                )
+            except Exception as e:
+                logger.warning(f"[file-rag] could not schedule re-indexing: {e}")
 
+        # coalesce: a transient regen failure must NOT wipe the existing
+        # good summary with an empty string.
         await neo4j_conn.execute_query(
             """
             MATCH (f:File {id: $id})
-            SET f.markdown_summary = $summary, f.file_size = $size,
+            SET f.markdown_summary = coalesce($summary, f.markdown_summary),
+                f.file_size = $size,
                 f.extraction_status = 'extracted', f.updated_at = datetime()
             """,
-            {"id": n["id"], "summary": new_summary or "", "size": len(new_content)},
+            {"id": n["id"], "summary": new_summary, "size": len(new_content)},
         )
 
         return {"id": n["id"], "path": file_path, "summary_regenerated": True, "summary": new_summary}
@@ -446,6 +513,14 @@ class DataRoomService:
                 os.remove(n["storage_path"])
         except Exception as e:
             logger.warning(f"Could not delete file {n['storage_path']}: {e}")
+
+        # Remove RAG chunks first — DETACH DELETE on the File would orphan
+        # them (still searchable, dangling file_id).
+        try:
+            from app.services import file_rag_service
+            await file_rag_service.delete_file_chunks(n["id"])
+        except Exception as e:
+            logger.warning(f"[file-rag] chunk cleanup failed for {file_path}: {e}")
 
         await neo4j_conn.execute_query("MATCH (f:File {id: $id}) DETACH DELETE f", {"id": n["id"]})
         return {"deleted_file": file_path}
@@ -497,6 +572,15 @@ class DataRoomService:
             params,
         )
 
+        # Keep RAG chunks' denormalized path in sync.
+        try:
+            await neo4j_conn.execute_query(
+                "MATCH (c:FileChunk {file_id: $id}) SET c.file_path = $new_path",
+                {"id": n["id"], "new_path": new_path},
+            )
+        except Exception as e:
+            logger.warning(f"[file-rag] chunk path sync failed after move: {e}")
+
         return {"old_path": file_path, "new_path": new_path}
 
     async def rename_file(self, bp_id: str, file_path: str, new_name: str) -> Dict[str, Any]:
@@ -536,6 +620,20 @@ class DataRoomService:
             """,
             {"id": n["id"], "new_name": new_name, "new_path": new_path, "new_storage": new_storage},
         )
+
+        # Keep RAG chunks' denormalized name/path in sync so search results
+        # cite the current location.
+        try:
+            await neo4j_conn.execute_query(
+                """
+                MATCH (c:FileChunk {file_id: $id})
+                SET c.file_name = $new_name, c.file_path = $new_path
+                """,
+                {"id": n["id"], "new_name": new_name, "new_path": new_path},
+            )
+        except Exception as e:
+            logger.warning(f"[file-rag] chunk sync failed after rename: {e}")
+
         return {"old_path": file_path, "new_path": new_path}
 
     # ─── Listing ────────────────────────────────────────────────
@@ -669,41 +767,81 @@ class DataRoomService:
             cut = cut.rsplit("\n\n", 1)[0]
         return cut + "\n\n..."
 
-    async def _generate_summary(self, storage_path: str, filename: str, ext: str) -> Optional[str]:
-        """Generate a markdown summary by extracting + summarizing."""
+    async def _extract_text(
+        self, storage_path: str, filename: str, ext: str
+    ) -> tuple[Optional[str], Dict[str, Any]]:
+        """Extract a file's full text once. Returns (raw_text, extract_meta).
+
+        md/txt read directly; binary formats go through the extraction skill
+        (PyPDF2 / python-docx / python-pptx / pandas).
+        """
         if ext in ("md", "txt"):
             try:
                 with open(storage_path, "r", encoding="utf-8", errors="replace") as fh:
-                    return self._short_text_summary(fh.read())
+                    return fh.read(), {}
             except Exception:
-                return None
+                return None, {}
 
-        # Binary: extract via skill
         registry = self._get_registry()
         result = await registry.execute_tool(
             "extract_from_document", file_path=storage_path, filename=filename
         )
         if result.status != "success":
+            return None, {}
+        data = result.data or {}
+        return (data.get("raw_text") or None), data
+
+    async def _summarize_text(
+        self, text: Optional[str], extract_meta: Dict[str, Any], filename: str
+    ) -> Optional[str]:
+        """Real LLM summary of a document, with the deterministic stub as
+        fallback (no API key, tiny documents, or LLM failure).
+
+        The summary is entrepreneur- AND agent-facing: it's what the data-room
+        UI shows per file, and what grounds the co-author before it reads the
+        full content.
+        """
+        if text is None and not extract_meta:
             return None
 
-        data = result.data or {}
-        # Build a brief markdown summary from extracted data
-        lines = [f"## {filename}", ""]
-        if data.get("company_name"):
-            lines.append(f"**Company**: {data['company_name']}")
-        if data.get("industry"):
-            lines.append(f"**Industry**: {data['industry']}")
-        if data.get("financial_data"):
-            fd = data["financial_data"]
-            lines.append(f"**Data**: {fd.get('row_count','?')} rows, {len(fd.get('columns',[]))} columns")
+        # Tiny documents don't need an LLM pass.
+        if text and len(text.split()) >= 80:
+            try:
+                from app.core.llm_provider import build_chat_model
 
-        raw = data.get("raw_text", "") or ""
-        if raw:
-            preview = self._short_text_summary(raw, max_chars=400)
+                model = build_chat_model("analysis", enable_native_search=False)
+                prompt = (
+                    "You are summarizing a document uploaded to a business plan's "
+                    "data room. Write a concise markdown summary:\n"
+                    "- one bold opening line saying what this document IS\n"
+                    "- 4-7 bullet points with the most decision-relevant facts "
+                    "(numbers, dates, names — keep them exact)\n"
+                    "- if financial/tabular, state what the data covers\n"
+                    "No preamble, no code fences.\n\n"
+                    f"FILENAME: {filename}\n\nDOCUMENT (may be truncated):\n"
+                    f"{text[:6000]}"
+                )
+                resp = await model.ainvoke(prompt)
+                content = (getattr(resp, "content", None) or "").strip()
+                if content:
+                    return f"## {filename}\n\n{content}"
+            except Exception as e:
+                logger.warning(f"LLM summary failed for {filename}, using stub: {e}")
+
+        # Deterministic fallback — previous behavior, kept verbatim.
+        lines = [f"## {filename}", ""]
+        if extract_meta.get("company_name"):
+            lines.append(f"**Company**: {extract_meta['company_name']}")
+        if extract_meta.get("industry"):
+            lines.append(f"**Industry**: {extract_meta['industry']}")
+        if extract_meta.get("financial_data"):
+            fd = extract_meta["financial_data"]
+            lines.append(f"**Data**: {fd.get('row_count','?')} rows, {len(fd.get('columns',[]))} columns")
+        if text:
+            preview = self._short_text_summary(text, max_chars=400)
             lines.append("")
             lines.append("### Preview")
             lines.append(preview)
-
         return "\n".join(lines)
 
 

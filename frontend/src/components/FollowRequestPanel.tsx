@@ -31,6 +31,7 @@ import {
   type ActiveFollower,
 } from '../services/investorApi';
 import { toast } from './Toast';
+import { confirmDialog } from './ConfirmDialog';
 
 interface Props {
   entrepreneurId: string;
@@ -98,9 +99,12 @@ export function FollowRequestPanel({ entrepreneurId }: Props) {
   };
 
   const handleRevoke = async (investorId: string, name: string) => {
-    if (!confirm(`Revoke ${name}'s access? They will no longer see followship-tier BPs.`)) {
-      return;
-    }
+    const ok = await confirmDialog({
+      title: `Revoke ${name}'s access?`,
+      description: 'They will no longer see followship-tier BPs.',
+      destructive: true,
+    });
+    if (!ok) return;
     setBusyId(investorId);
     try {
       await revokeFollow(entrepreneurId, investorId);
@@ -117,44 +121,44 @@ export function FollowRequestPanel({ entrepreneurId }: Props) {
   const totalCount = pending.length + active.length;
 
   return (
-    <div className="border border-gray-200 rounded-lg bg-white">
+    <div className="border border-border rounded-lg bg-bg-elev">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="w-full flex items-center justify-between px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 rounded-t-lg"
+        className="w-full flex items-center justify-between px-3 py-2 text-sm font-medium text-ink-muted hover:bg-bg-subtle rounded-t-lg"
       >
         <span className="flex items-center gap-2">
-          <Inbox className="w-4 h-4 text-gray-500" />
+          <Inbox className="w-4 h-4 text-ink-subtle" />
           Investor access
           {pending.length > 0 && (
-            <span className="bg-blue-100 text-blue-700 text-[10px] px-1.5 py-0.5 rounded-full font-semibold">
+            <span className="bg-viz-followship-soft text-viz-followship text-[10px] px-1.5 py-0.5 rounded-full font-semibold">
               {pending.length} pending
             </span>
           )}
           {pending.length === 0 && totalCount > 0 && (
-            <span className="text-xs text-gray-400 font-normal">
+            <span className="text-xs text-ink-faint font-normal">
               {active.length} {active.length === 1 ? 'follower' : 'followers'}
             </span>
           )}
         </span>
         {open ? (
-          <ChevronDown className="w-4 h-4 text-gray-400" />
+          <ChevronDown className="w-4 h-4 text-ink-faint" />
         ) : (
-          <ChevronRight className="w-4 h-4 text-gray-400" />
+          <ChevronRight className="w-4 h-4 text-ink-faint" />
         )}
       </button>
 
       {open && (
-        <div className="border-t border-gray-100 p-3 space-y-3">
+        <div className="border-t border-border p-3 space-y-3">
           {loading ? (
-            <div className="flex items-center justify-center py-4 text-xs text-gray-500">
+            <div className="flex items-center justify-center py-4 text-xs text-ink-subtle">
               <Loader2 className="w-4 h-4 animate-spin mr-2" /> Loading…
             </div>
           ) : (
             <>
               {/* Pending */}
               {pending.length === 0 ? (
-                <div className="text-xs text-gray-400 py-2 text-center">
+                <div className="text-xs text-ink-faint py-2 text-center">
                   No pending follow requests.
                 </div>
               ) : (
@@ -162,27 +166,27 @@ export function FollowRequestPanel({ entrepreneurId }: Props) {
                   {pending.map((req) => (
                     <div
                       key={req.investor_id}
-                      className="border border-gray-200 rounded-md p-2.5 bg-blue-50/30"
+                      className="border border-viz-followship/30 rounded-md p-2.5 bg-viz-followship-soft/30"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0 flex-1">
-                          <div className="text-sm font-medium text-gray-900 truncate">
+                          <div className="text-sm font-medium text-ink truncate">
                             {req.investor_name}
                           </div>
                           {req.firm && (
-                            <div className="flex items-center gap-1 text-[11px] text-gray-500 mt-0.5">
+                            <div className="flex items-center gap-1 text-[11px] text-ink-subtle mt-0.5">
                               <Building2 className="w-3 h-3" />
                               <span className="truncate">{req.firm}</span>
                             </div>
                           )}
                           {req.email && (
-                            <div className="flex items-center gap-1 text-[11px] text-gray-500 mt-0.5">
+                            <div className="flex items-center gap-1 text-[11px] text-ink-subtle mt-0.5">
                               <Mail className="w-3 h-3" />
                               <span className="truncate">{req.email}</span>
                             </div>
                           )}
                           {req.message && (
-                            <div className="mt-1.5 text-[11px] text-gray-600 italic border-l-2 border-blue-200 pl-2">
+                            <div className="mt-1.5 text-[11px] text-ink-muted italic border-l-2 border-viz-followship/30 pl-2">
                               "{req.message}"
                             </div>
                           )}
@@ -194,7 +198,7 @@ export function FollowRequestPanel({ entrepreneurId }: Props) {
                               handleAccept(req.investor_id, req.investor_name)
                             }
                             disabled={busyId === req.investor_id}
-                            className="flex items-center gap-1 px-2 py-1 text-[11px] font-medium bg-emerald-600 hover:bg-emerald-700 text-white rounded transition-colors disabled:opacity-50"
+                            className="flex items-center gap-1 px-2 py-1 text-[11px] font-medium bg-success hover:bg-success/90 text-white rounded transition-colors disabled:opacity-50"
                           >
                             {busyId === req.investor_id ? (
                               <Loader2 className="w-3 h-3 animate-spin" />
@@ -209,7 +213,7 @@ export function FollowRequestPanel({ entrepreneurId }: Props) {
                               handleDeny(req.investor_id, req.investor_name)
                             }
                             disabled={busyId === req.investor_id}
-                            className="flex items-center gap-1 px-2 py-1 text-[11px] font-medium bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 rounded transition-colors disabled:opacity-50"
+                            className="flex items-center gap-1 px-2 py-1 text-[11px] font-medium bg-bg-elev border border-border-strong hover:bg-bg-subtle text-ink-muted rounded transition-colors disabled:opacity-50"
                           >
                             <X className="w-3 h-3" />
                             Deny
@@ -223,11 +227,11 @@ export function FollowRequestPanel({ entrepreneurId }: Props) {
 
               {/* Active followers (collapsible subsection) */}
               {active.length > 0 && (
-                <div className="border-t border-gray-100 pt-2">
+                <div className="border-t border-border pt-2">
                   <button
                     type="button"
                     onClick={() => setShowActive((s) => !s)}
-                    className="flex items-center gap-1.5 text-[11px] text-gray-500 hover:text-gray-700"
+                    className="flex items-center gap-1.5 text-[11px] text-ink-subtle hover:text-ink-muted"
                   >
                     {showActive ? (
                       <ChevronDown className="w-3 h-3" />
@@ -243,17 +247,17 @@ export function FollowRequestPanel({ entrepreneurId }: Props) {
                       {active.map((f) => (
                         <div
                           key={f.investor_id}
-                          className="flex items-center justify-between gap-2 px-2 py-1.5 text-xs bg-gray-50 rounded"
+                          className="flex items-center justify-between gap-2 px-2 py-1.5 text-xs bg-bg-subtle rounded"
                         >
                           <div className="min-w-0 flex-1">
-                            <div className="text-gray-900 truncate font-medium">
+                            <div className="text-ink truncate font-medium">
                               {f.investor_name}
                             </div>
                             {f.firm && (
-                              <div className="text-[10px] text-gray-500 truncate">
+                              <div className="text-[10px] text-ink-subtle truncate">
                                 {f.firm}
                                 {f.source === 'entrepreneur_invite' && (
-                                  <span className="ml-1 text-emerald-600">
+                                  <span className="ml-1 text-success">
                                     · invited by you
                                   </span>
                                 )}
@@ -266,7 +270,7 @@ export function FollowRequestPanel({ entrepreneurId }: Props) {
                               handleRevoke(f.investor_id, f.investor_name)
                             }
                             disabled={busyId === f.investor_id}
-                            className="text-[10px] text-red-600 hover:text-red-800 hover:underline disabled:opacity-50"
+                            className="text-[10px] text-danger hover:text-danger/80 hover:underline disabled:opacity-50"
                           >
                             {busyId === f.investor_id ? '...' : 'Revoke'}
                           </button>

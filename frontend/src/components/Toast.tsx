@@ -41,9 +41,9 @@ toast.info = (m: string, d?: number) => toast(m, 'info', d);
 toast.dismiss = (id: string) => remove(id);
 
 const STYLES: Record<ToastKind, { bg: string; text: string; Icon: typeof CheckCircle2 }> = {
-  success: { bg: 'bg-emerald-50 border-emerald-200', text: 'text-emerald-900', Icon: CheckCircle2 },
-  error: { bg: 'bg-red-50 border-red-200', text: 'text-red-900', Icon: AlertCircle },
-  info: { bg: 'bg-blue-50 border-blue-200', text: 'text-blue-900', Icon: Info },
+  success: { bg: 'bg-success-soft border-success/30', text: 'text-success', Icon: CheckCircle2 },
+  error: { bg: 'bg-danger-soft border-danger/30', text: 'text-danger', Icon: AlertCircle },
+  info: { bg: 'bg-info-soft border-info/30', text: 'text-info', Icon: Info },
 };
 
 export function ToastContainer() {
