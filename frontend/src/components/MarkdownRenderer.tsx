@@ -9,27 +9,27 @@ import type { Components } from 'react-markdown';
 const components: Components = {
   // Tables: responsive with clean styling
   table: ({ children }) => (
-    <div className="overflow-x-auto my-4 rounded-lg border border-gray-200">
-      <table className="min-w-full divide-y divide-gray-200">
+    <div className="overflow-x-auto my-4 rounded-lg border border-border">
+      <table className="min-w-full divide-y divide-border">
         {children}
       </table>
     </div>
   ),
   thead: ({ children }) => (
-    <thead className="bg-gray-50">{children}</thead>
+    <thead className="bg-bg-subtle">{children}</thead>
   ),
   th: ({ children }) => (
-    <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
+    <th className="px-4 py-3 text-left text-xs font-semibold text-ink-subtle uppercase tracking-wider">
       {children}
     </th>
   ),
   td: ({ children }) => (
-    <td className="px-4 py-3 text-sm text-gray-700 border-t border-gray-100">
+    <td className="px-4 py-3 text-sm text-ink-muted border-t border-border">
       {children}
     </td>
   ),
   tr: ({ children }) => (
-    <tr className="hover:bg-gray-50 transition-colors">{children}</tr>
+    <tr className="hover:bg-bg-subtle transition-colors">{children}</tr>
   ),
 
   // Blockquotes as Notion-like callout boxes
@@ -39,17 +39,17 @@ const components: Components = {
     const { type, icon } = detectCalloutType(text);
 
     const styles: Record<string, string> = {
-      info: 'bg-blue-50 border-blue-400 text-blue-900',
-      warning: 'bg-amber-50 border-amber-400 text-amber-900',
-      success: 'bg-emerald-50 border-emerald-400 text-emerald-900',
-      error: 'bg-red-50 border-red-400 text-red-900',
-      default: 'bg-gray-50 border-gray-300 text-gray-800',
+      info: 'bg-info-soft border-info text-ink',
+      warning: 'bg-warn-soft border-warn text-ink',
+      success: 'bg-success-soft border-success text-ink',
+      error: 'bg-danger-soft border-danger text-ink',
+      default: 'bg-bg-muted border-border-strong text-ink',
     };
 
     return (
       <div className={`my-4 p-4 border-l-4 rounded-r-lg ${styles[type]}`}>
         {icon && <span className="mr-2">{icon}</span>}
-        <div className="[&>p]:m-0">{children}</div>
+        <div className="[&>p]:m-0 [&>p]:text-ink">{children}</div>
       </div>
     );
   },
@@ -60,7 +60,7 @@ const components: Components = {
       type="checkbox"
       checked={checked}
       readOnly
-      className="mr-2 rounded border-gray-300 text-blue-600 cursor-default"
+      className="mr-2 rounded border-border-strong text-accent cursor-default"
       {...props}
     />
   ),
@@ -71,17 +71,18 @@ const components: Components = {
     if (isInline) {
       return (
         <code
-          className="px-1.5 py-0.5 bg-gray-100 text-gray-800 rounded text-[0.85em] font-mono"
+          className="px-1.5 py-0.5 bg-bg-muted text-ink rounded text-[0.85em] font-mono"
           {...props}
         >
           {children}
         </code>
       );
     }
-    // Block code — rehype-highlight adds language classes
+    // Block code — rehype-highlight adds language classes. Code blocks stay
+    // deliberately dark (the highlight.js theme targets a dark ground).
     return (
       <code
-        className={`${className || ''} block overflow-x-auto p-4 bg-gray-900 text-gray-100 rounded-lg text-sm leading-relaxed`}
+        className={`${className || ''} block overflow-x-auto p-4 bg-[#0c0a09] text-[#e7e5e4] rounded-lg text-sm leading-relaxed`}
         {...props}
       >
         {children}
@@ -90,30 +91,30 @@ const components: Components = {
   },
 
   pre: ({ children }) => (
-    <pre className="my-4 rounded-lg overflow-hidden bg-gray-900">{children}</pre>
+    <pre className="my-4 rounded-lg overflow-hidden bg-[#0c0a09]">{children}</pre>
   ),
 
   // Headers with subtle anchor links
   h1: ({ children, id }) => (
-    <h1 id={id} className="text-2xl font-bold mt-8 mb-4 text-gray-900 first:mt-0 group">
+    <h1 id={id} className="text-2xl font-bold mt-8 mb-4 text-ink first:mt-0 group">
       {children}
       {id && <AnchorLink id={id} />}
     </h1>
   ),
   h2: ({ children, id }) => (
-    <h2 id={id} className="text-xl font-bold mt-8 mb-3 text-gray-900 group">
+    <h2 id={id} className="text-xl font-bold mt-8 mb-3 text-ink group">
       {children}
       {id && <AnchorLink id={id} />}
     </h2>
   ),
   h3: ({ children, id }) => (
-    <h3 id={id} className="text-lg font-semibold mt-6 mb-2 text-gray-800 group">
+    <h3 id={id} className="text-lg font-semibold mt-6 mb-2 text-ink group">
       {children}
       {id && <AnchorLink id={id} />}
     </h3>
   ),
   h4: ({ children, id }) => (
-    <h4 id={id} className="text-base font-semibold mt-4 mb-2 text-gray-800 group">
+    <h4 id={id} className="text-base font-semibold mt-4 mb-2 text-ink group">
       {children}
       {id && <AnchorLink id={id} />}
     </h4>
@@ -121,18 +122,18 @@ const components: Components = {
 
   // Paragraphs
   p: ({ children }) => (
-    <p className="my-2 leading-relaxed text-gray-700">{children}</p>
+    <p className="my-2 leading-relaxed text-ink-muted">{children}</p>
   ),
 
   // Lists
   ul: ({ children }) => (
-    <ul className="my-2 ml-4 space-y-1 list-disc marker:text-gray-400">{children}</ul>
+    <ul className="my-2 ml-4 space-y-1 list-disc marker:text-ink-faint">{children}</ul>
   ),
   ol: ({ children }) => (
-    <ol className="my-2 ml-4 space-y-1 list-decimal marker:text-gray-500">{children}</ol>
+    <ol className="my-2 ml-4 space-y-1 list-decimal marker:text-ink-subtle">{children}</ol>
   ),
   li: ({ children }) => (
-    <li className="text-gray-700 leading-relaxed">{children}</li>
+    <li className="text-ink-muted leading-relaxed">{children}</li>
   ),
 
   // Links
@@ -141,18 +142,18 @@ const components: Components = {
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className="text-blue-600 hover:text-blue-800 underline decoration-blue-300 hover:decoration-blue-500 transition-colors"
+      className="text-accent hover:text-accent-hover underline decoration-1 underline-offset-2 transition-colors"
     >
       {children}
     </a>
   ),
 
   // Horizontal rule
-  hr: () => <hr className="my-6 border-gray-200" />,
+  hr: () => <hr className="my-6 border-border" />,
 
   // Strong/emphasis
   strong: ({ children }) => (
-    <strong className="font-semibold text-gray-900">{children}</strong>
+    <strong className="font-semibold text-ink">{children}</strong>
   ),
 
   // Images
@@ -170,7 +171,7 @@ function AnchorLink({ id }: { id: string }) {
   return (
     <a
       href={`#${id}`}
-      className="ml-2 opacity-0 group-hover:opacity-40 text-gray-400 hover:text-gray-600 transition-opacity no-underline"
+      className="ml-2 opacity-0 group-hover:opacity-40 text-ink-faint hover:text-ink-muted transition-opacity no-underline"
       aria-label="Link to this section"
     >
       #

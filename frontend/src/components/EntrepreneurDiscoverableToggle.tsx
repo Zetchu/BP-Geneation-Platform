@@ -60,7 +60,7 @@ export function EntrepreneurDiscoverableToggle({ entrepreneurId }: Props) {
 
   if (loading) {
     return (
-      <div className="px-3 py-2 flex items-center gap-2 text-xs text-gray-500">
+      <div className="px-3 py-2 flex items-center gap-2 text-xs text-ink-subtle">
         <Loader2 className="w-3 h-3 animate-spin" /> Loading profile…
       </div>
     );
@@ -71,7 +71,7 @@ export function EntrepreneurDiscoverableToggle({ entrepreneurId }: Props) {
       type="button"
       onClick={toggle}
       disabled={busy}
-      className="w-full flex items-center gap-2 px-3 py-2 text-sm text-left hover:bg-gray-50 rounded disabled:opacity-60"
+      className="w-full flex items-center gap-2 px-3 py-2 text-sm text-left hover:bg-bg-subtle rounded disabled:opacity-60"
       title={
         discoverable
           ? 'Investors can find your profile in the browse feed'
@@ -79,13 +79,13 @@ export function EntrepreneurDiscoverableToggle({ entrepreneurId }: Props) {
       }
     >
       {discoverable ? (
-        <Eye className="w-4 h-4 text-emerald-600" />
+        <Eye className="w-4 h-4 text-success" />
       ) : (
-        <EyeOff className="w-4 h-4 text-gray-400" />
+        <EyeOff className="w-4 h-4 text-ink-faint" />
       )}
       <span className="flex-1">
         Discoverable in browse
-        <div className="text-[10px] text-gray-400 leading-tight">
+        <div className="text-[10px] text-ink-faint leading-tight">
           {discoverable
             ? 'Investors can see your name, company & teasers.'
             : 'Hidden — only direct links / existing follows reach you.'}
@@ -93,7 +93,7 @@ export function EntrepreneurDiscoverableToggle({ entrepreneurId }: Props) {
       </span>
       <span
         className={`relative inline-flex h-4 w-7 items-center rounded-full transition-colors ${
-          discoverable ? 'bg-emerald-500' : 'bg-gray-300'
+          discoverable ? 'bg-success' : 'bg-border-strong'
         }`}
       >
         <span

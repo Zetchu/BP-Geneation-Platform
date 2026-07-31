@@ -47,34 +47,34 @@ function useAskUserChoice() {
 
       if (status === 'inProgress') {
         return (
-          <div className="my-3 p-4 bg-blue-50 border border-blue-200 rounded-lg animate-pulse">
-            <p className="text-sm text-blue-600">Preparing options...</p>
+          <div className="my-3 p-4 bg-info-soft border border-info/30 rounded-lg animate-pulse">
+            <p className="text-sm text-info">Preparing options...</p>
           </div>
         );
       }
 
       if (status === 'complete') {
         return (
-          <div className="my-3 p-4 bg-green-50 border border-green-200 rounded-lg">
-            <p className="text-sm text-green-700">Your choice has been recorded.</p>
+          <div className="my-3 p-4 bg-success-soft border border-success/30 rounded-lg">
+            <p className="text-sm text-success">Your choice has been recorded.</p>
           </div>
         );
       }
 
       return (
-        <div className="my-3 p-4 bg-white border border-gray-200 rounded-lg shadow-sm space-y-3">
+        <div className="my-3 p-4 bg-bg-elev border border-border rounded-lg shadow-sm space-y-3">
           {args.context && (
-            <p className="text-sm text-gray-600">{args.context}</p>
+            <p className="text-sm text-ink-muted">{args.context}</p>
           )}
-          <p className="font-medium text-gray-900">{args.question}</p>
+          <p className="font-medium text-ink">{args.question}</p>
           <div className="space-y-2">
             {(args.options || []).map((option: string, i: number) => (
               <button
                 key={i}
                 onClick={() => respond?.(option)}
-                className="w-full text-left px-4 py-2.5 bg-gray-50 hover:bg-blue-50 border border-gray-200 hover:border-blue-300 rounded-lg text-sm text-gray-800 transition-colors"
+                className="w-full text-left px-4 py-2.5 bg-bg-subtle hover:bg-accent-soft border border-border hover:border-accent/40 rounded-lg text-sm text-ink transition-colors"
               >
-                <span className="font-medium text-blue-600 mr-2">{i + 1}.</span>
+                <span className="font-medium text-accent-text mr-2">{i + 1}.</span>
                 {option}
               </button>
             ))}
@@ -85,7 +85,7 @@ function useAskUserChoice() {
               value={customInput}
               onChange={(e) => setCustomInput(e.target.value)}
               placeholder="Or type a custom response..."
-              className="flex-1 px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-300"
+              className="flex-1 px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-accent"
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && customInput.trim()) {
                   respond?.(customInput.trim());
@@ -95,7 +95,7 @@ function useAskUserChoice() {
             <button
               onClick={() => customInput.trim() && respond?.(customInput.trim())}
               disabled={!customInput.trim()}
-              className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              className="px-4 py-2 bg-accent text-white rounded-lg text-sm hover:bg-accent-hover disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             >
               Send
             </button>
@@ -145,29 +145,29 @@ function useConfirmAction() {
 
       if (status === 'inProgress') {
         return (
-          <div className="my-3 p-4 bg-amber-50 border border-amber-200 rounded-lg animate-pulse">
-            <p className="text-sm text-amber-600">Preparing action for review...</p>
+          <div className="my-3 p-4 bg-warn-soft border border-warn/30 rounded-lg animate-pulse">
+            <p className="text-sm text-warn">Preparing action for review...</p>
           </div>
         );
       }
 
       if (status === 'complete') {
         return (
-          <div className="my-3 p-4 bg-green-50 border border-green-200 rounded-lg">
-            <p className="text-sm text-green-700">Decision recorded.</p>
+          <div className="my-3 p-4 bg-success-soft border border-success/30 rounded-lg">
+            <p className="text-sm text-success">Decision recorded.</p>
           </div>
         );
       }
 
       return (
-        <div className="my-3 p-4 bg-white border border-amber-200 rounded-lg shadow-sm space-y-3">
+        <div className="my-3 p-4 bg-bg-elev border border-warn/30 rounded-lg shadow-sm space-y-3">
           <div className="flex items-center gap-2">
-            <span className="text-amber-500 text-lg">&#9888;</span>
-            <h4 className="font-semibold text-gray-900">{args.title}</h4>
+            <span className="text-warn text-lg">&#9888;</span>
+            <h4 className="font-semibold text-ink">{args.title}</h4>
           </div>
-          <p className="text-sm text-gray-700">{args.summary}</p>
+          <p className="text-sm text-ink-muted">{args.summary}</p>
           {args.details && args.details.length > 0 && (
-            <ul className="text-sm text-gray-600 space-y-1 ml-4">
+            <ul className="text-sm text-ink-muted space-y-1 ml-4">
               {args.details.map((detail: string, i: number) => (
                 <li key={i} className="list-disc">{detail}</li>
               ))}
@@ -176,7 +176,7 @@ function useConfirmAction() {
           <div className="flex gap-2 pt-2">
             <button
               onClick={() => respond?.('approved')}
-              className="px-4 py-2 bg-green-600 text-white rounded-lg text-sm hover:bg-green-700 transition-colors"
+              className="px-4 py-2 bg-success text-white rounded-lg text-sm hover:bg-success/90 transition-colors"
             >
               Approve
             </button>
@@ -185,13 +185,13 @@ function useConfirmAction() {
                 const msg = feedback.trim() || 'Changes requested';
                 respond?.(`modify: ${msg}`);
               }}
-              className="px-4 py-2 bg-amber-500 text-white rounded-lg text-sm hover:bg-amber-600 transition-colors"
+              className="px-4 py-2 bg-warn text-white rounded-lg text-sm hover:bg-warn/90 transition-colors"
             >
               Modify
             </button>
             <button
               onClick={() => respond?.('rejected')}
-              className="px-4 py-2 bg-red-500 text-white rounded-lg text-sm hover:bg-red-600 transition-colors"
+              className="px-4 py-2 bg-danger text-white rounded-lg text-sm hover:bg-danger/90 transition-colors"
             >
               Reject
             </button>
@@ -201,7 +201,7 @@ function useConfirmAction() {
             value={feedback}
             onChange={(e) => setFeedback(e.target.value)}
             placeholder="Optional: specify what to change..."
-            className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-amber-300"
+            className="w-full px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-warn/50"
           />
         </div>
       );
@@ -246,16 +246,16 @@ function useConfirmAssumptions() {
 
       if (status === 'inProgress') {
         return (
-          <div className="my-3 p-4 bg-blue-50 border border-blue-200 rounded-lg animate-pulse">
-            <p className="text-sm text-blue-600">Preparing assumptions for review...</p>
+          <div className="my-3 p-4 bg-info-soft border border-info/30 rounded-lg animate-pulse">
+            <p className="text-sm text-info">Preparing assumptions for review...</p>
           </div>
         );
       }
 
       if (status === 'complete') {
         return (
-          <div className="my-3 p-4 bg-green-50 border border-green-200 rounded-lg">
-            <p className="text-sm text-green-700">Assumptions confirmed.</p>
+          <div className="my-3 p-4 bg-success-soft border border-success/30 rounded-lg">
+            <p className="text-sm text-success">Assumptions confirmed.</p>
           </div>
         );
       }
@@ -263,28 +263,28 @@ function useConfirmAssumptions() {
       const assumptions = args.assumptions || [];
 
       return (
-        <div className="my-3 p-4 bg-white border border-blue-200 rounded-lg shadow-sm space-y-3">
-          <h4 className="font-semibold text-gray-900">{args.title || 'Financial Assumptions'}</h4>
+        <div className="my-3 p-4 bg-bg-elev border border-info/30 rounded-lg shadow-sm space-y-3">
+          <h4 className="font-semibold text-ink">{args.title || 'Financial Assumptions'}</h4>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-gray-200">
-                  <th className="text-left py-2 pr-3 text-gray-600 font-medium">Assumption</th>
-                  <th className="text-left py-2 pr-3 text-gray-600 font-medium">Value</th>
-                  <th className="text-left py-2 pr-3 text-gray-600 font-medium">Source</th>
-                  <th className="text-left py-2 text-gray-600 font-medium">Your Value</th>
+                <tr className="border-b border-border">
+                  <th className="text-left py-2 pr-3 text-ink-muted font-medium">Assumption</th>
+                  <th className="text-left py-2 pr-3 text-ink-muted font-medium">Value</th>
+                  <th className="text-left py-2 pr-3 text-ink-muted font-medium">Source</th>
+                  <th className="text-left py-2 text-ink-muted font-medium">Your Value</th>
                 </tr>
               </thead>
               <tbody>
                 {assumptions.map((a: any, i: number) => {
                   const sourceColor =
-                    a.source === 'USER' ? 'text-green-600' :
-                    a.source === 'RESEARCH' ? 'text-blue-600' :
-                    'text-amber-600';
+                    a.source === 'USER' ? 'text-success' :
+                    a.source === 'RESEARCH' ? 'text-info' :
+                    'text-warn';
                   return (
-                    <tr key={i} className="border-b border-gray-100">
-                      <td className="py-2 pr-3 text-gray-800">{a.name}</td>
-                      <td className="py-2 pr-3 text-gray-700">{a.value}</td>
+                    <tr key={i} className="border-b border-border">
+                      <td className="py-2 pr-3 text-ink">{a.name}</td>
+                      <td className="py-2 pr-3 text-ink-muted">{a.value}</td>
                       <td className={`py-2 pr-3 text-xs font-medium ${sourceColor}`}>{a.source}</td>
                       <td className="py-2">
                         <input
@@ -294,7 +294,7 @@ function useConfirmAssumptions() {
                           onChange={(e) =>
                             setModifications((prev) => ({ ...prev, [a.name]: e.target.value }))
                           }
-                          className="w-full px-2 py-1 border border-gray-200 rounded text-sm focus:outline-none focus:ring-1 focus:ring-blue-300"
+                          className="w-full px-2 py-1 border border-border rounded text-sm focus:outline-none focus:ring-1 focus:ring-accent"
                         />
                       </td>
                     </tr>
@@ -317,7 +317,7 @@ function useConfirmAssumptions() {
                   respond?.('approved');
                 }
               }}
-              className="px-4 py-2 bg-green-600 text-white rounded-lg text-sm hover:bg-green-700 transition-colors"
+              className="px-4 py-2 bg-success text-white rounded-lg text-sm hover:bg-success/90 transition-colors"
             >
               {Object.values(modifications).some((v) => v.trim())
                 ? 'Approve with Changes'
@@ -325,7 +325,7 @@ function useConfirmAssumptions() {
             </button>
             <button
               onClick={() => respond?.('rejected — please ask me for the correct values')}
-              className="px-4 py-2 bg-red-500 text-white rounded-lg text-sm hover:bg-red-600 transition-colors"
+              className="px-4 py-2 bg-danger text-white rounded-lg text-sm hover:bg-danger/90 transition-colors"
             >
               Reject
             </button>

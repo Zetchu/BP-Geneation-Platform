@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { attachAuthRedirect } from '../lib/authRedirect';
 
 // Default to relative paths so requests go through the Vite proxy. This
 // makes the app portable — works on localhost, on benjbara.ddns.net, or
@@ -15,6 +16,7 @@ const api = axios.create({
     ...(API_KEY ? { 'X-API-Key': API_KEY } : {}),
   },
 });
+attachAuthRedirect(api);
 
 // Types
 export interface Entrepreneur {
@@ -218,6 +220,52 @@ export async function getBusinessPlanStructure(
   return response.data;
 }
 
+// ── BP readiness ──────────────────────────────────────────────────────────
+export type ReadinessStatus = 'missing' | 'thin' | 'solid';
+export type ReadinessVerdict =
+  | 'investor_ready'
+  | 'getting_there'
+  | 'early'
+  | 'needs_fixes'
+  | 'unknown';
+
+export interface ReadinessSection {
+  slug: string;
+  name: string;
+  order: number;
+  status: ReadinessStatus;
+  score: number;
+  word_count: number;
+  feedback: string[];
+}
+
+export interface ReadinessGap {
+  slug: string;
+  section: string;
+  severity: 'high' | 'medium';
+  prompt: string;
+  signals: string[];
+}
+
+export interface BPReadiness {
+  bp_id: string;
+  overall: number;
+  verdict: ReadinessVerdict;
+  sections: ReadinessSection[];
+  whats_missing: ReadinessGap[];
+  financial_issues: string[];
+}
+
+export async function getBusinessPlanReadiness(
+  entrepreneurId: string,
+  bpId: string
+): Promise<BPReadiness> {
+  const response = await api.get(
+    `/entrepreneurs/${entrepreneurId}/business-plans/${bpId}/readiness`
+  );
+  return response.data;
+}
+
 export async function addCard(
   entrepreneurId: string,
   bpId: string,
@@ -275,28 +323,35 @@ export async function adminStats(): Promise<Record<string, number>> {
   return r.data;
 }
 
-export async function adminListUsers(): Promise<unknown[]> {
-  const r = await api.get('/admin/users');
+export const ADMIN_PAGE_SIZE = 50;
+
+export interface AdminPageParams {
+  limit?: number;
+  offset?: number;
+}
+
+export async function adminListUsers(params: AdminPageParams = {}): Promise<unknown[]> {
+  const r = await api.get('/admin/users', { params });
   return r.data.users;
 }
 
-export async function adminListEntrepreneurs(): Promise<unknown[]> {
-  const r = await api.get('/admin/entrepreneurs');
+export async function adminListEntrepreneurs(params: AdminPageParams = {}): Promise<unknown[]> {
+  const r = await api.get('/admin/entrepreneurs', { params });
   return r.data.entrepreneurs;
 }
 
-export async function adminListInvestors(): Promise<unknown[]> {
-  const r = await api.get('/admin/investors');
+export async function adminListInvestors(params: AdminPageParams = {}): Promise<unknown[]> {
+  const r = await api.get('/admin/investors', { params });
   return r.data.investors;
 }
 
-export async function adminListBPs(): Promise<unknown[]> {
-  const r = await api.get('/admin/bps');
+export async function adminListBPs(params: AdminPageParams = {}): Promise<unknown[]> {
+  const r = await api.get('/admin/bps', { params });
   return r.data.bps;
 }
 
-export async function adminListArtefacts(): Promise<unknown[]> {
-  const r = await api.get('/admin/artefacts');
+export async function adminListArtefacts(params: AdminPageParams = {}): Promise<unknown[]> {
+  const r = await api.get('/admin/artefacts', { params });
   return r.data.artefacts;
 }
 

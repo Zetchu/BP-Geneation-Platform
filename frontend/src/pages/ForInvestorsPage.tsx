@@ -11,8 +11,6 @@ import {
   ShieldCheck,
   FilePieChart,
   Globe2,
-  Layers,
-  Network,
 } from 'lucide-react';
 import { MarketingNav } from '../components/MarketingNav';
 
@@ -164,7 +162,7 @@ export function ForInvestorsPage() {
         className="text-center text-ink-faint border-t border-border"
         style={{ padding: '40px 32px', marginTop: 40, fontSize: 11 }}
       >
-        Built with Deep Agents · Kimi K2.5 · Neo4j
+        Built with Deep Agents · Kimi K2.6 · Neo4j
       </footer>
     </div>
   );
@@ -232,5 +230,3 @@ function TierRow({
     </div>
   );
 }
-
-void [Layers, Network];

@@ -37,6 +37,7 @@ import {
   adminListMasterVocab,
   adminListTagDecisions,
   adminRunTagAgent,
+  ADMIN_PAGE_SIZE,
   type PendingTag,
   type MasterTag,
   type TagDecision,
@@ -65,6 +66,16 @@ export function AdminDashboardPage() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [rows, setRows] = useState<Record<string, unknown>[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+
+  const listFn = {
+    users: adminListUsers,
+    entrepreneurs: adminListEntrepreneurs,
+    investors: adminListInvestors,
+    bps: adminListBPs,
+    artefacts: adminListArtefacts,
+  }[tab as Exclude<Tab, 'stats' | 'tags'>];
 
   // Per-effect alive flag — when the user clicks tabs faster than the
   // network responds, we don't want fetch-A's late response to clobber
@@ -80,21 +91,17 @@ export function AdminDashboardPage() {
           if (!alive) return;
           setStats(s);
           setRows([]);
+          setHasMore(false);
         } else if (tab === 'tags') {
           // handled in TagsPanel — it loads its own state
           if (!alive) return;
           setRows([]);
+          setHasMore(false);
         } else {
-          const fn = {
-            users: adminListUsers,
-            entrepreneurs: adminListEntrepreneurs,
-            investors: adminListInvestors,
-            bps: adminListBPs,
-            artefacts: adminListArtefacts,
-          }[tab];
-          const data = await fn();
+          const data = await listFn({ limit: ADMIN_PAGE_SIZE, offset: 0 });
           if (!alive) return;
           setRows(data as Record<string, unknown>[]);
+          setHasMore(data.length === ADMIN_PAGE_SIZE);
         }
       } catch (err) {
         if (!alive) return;
@@ -107,11 +114,27 @@ export function AdminDashboardPage() {
     return () => {
       alive = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab]);
+
+  const loadMore = async () => {
+    if (loadingMore || tab === 'stats' || tab === 'tags') return;
+    setLoadingMore(true);
+    try {
+      const data = await listFn({ limit: ADMIN_PAGE_SIZE, offset: rows.length });
+      setRows((prev) => [...prev, ...(data as Record<string, unknown>[])]);
+      setHasMore(data.length === ADMIN_PAGE_SIZE);
+    } catch (err) {
+      console.error(`load more ${tab} failed:`, err);
+      toast.error(`Could not load more ${tab}`);
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   if (!user || user.role !== 'admin') {
     return (
-      <div className="min-h-screen flex items-center justify-center text-gray-500">
+      <div className="min-h-screen flex items-center justify-center text-ink-subtle">
         Admins only.
       </div>
     );
@@ -162,7 +185,7 @@ export function AdminDashboardPage() {
         style={{ maxWidth: 1080, paddingInline: 32, paddingBlock: 28 }}
       >
         {/* Tabs */}
-        <div className="bg-white rounded-xl border overflow-x-auto mb-4">
+        <div className="bg-bg-elev rounded-xl border overflow-x-auto mb-4">
           <div className="flex items-center border-b min-w-fit">
             <Tb active={tab === 'stats'} onClick={() => setTab('stats')} icon={<BarChart3 className="w-4 h-4" />}>
               Stats
@@ -189,7 +212,7 @@ export function AdminDashboardPage() {
         </div>
 
         {loading && (
-          <div className="flex items-center gap-2 text-sm text-gray-500 py-4">
+          <div className="flex items-center gap-2 text-sm text-ink-subtle py-4">
             <Loader2 className="w-4 h-4 animate-spin" /> Loading…
           </div>
         )}
@@ -211,7 +234,22 @@ export function AdminDashboardPage() {
         {!loading && tab === 'tags' && <TagsPanel />}
 
         {!loading && tab !== 'stats' && tab !== 'tags' && (
-          <DataTable rows={rows} tab={tab} onOpenEnt={(id) => navigate(`/entrepreneurs/${id}`)} onOpenBP={(eid, bpId) => navigate(`/workspace/${eid}/${bpId}`)} />
+          <>
+            <DataTable rows={rows} tab={tab} onOpenEnt={(id) => navigate(`/entrepreneurs/${id}`)} onOpenBP={(eid, bpId) => navigate(`/workspace/${eid}/${bpId}`)} />
+            {hasMore && (
+              <div className="flex justify-center mt-4">
+                <button
+                  onClick={loadMore}
+                  disabled={loadingMore}
+                  className="inline-flex items-center gap-2 rounded-md bg-bg-elev border hover:bg-bg-subtle disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                  style={{ height: 32, padding: '0 14px', fontSize: 12, fontWeight: 500 }}
+                >
+                  {loadingMore && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  {loadingMore ? 'Loading…' : `Load more (${rows.length} loaded)`}
+                </button>
+              </div>
+            )}
+          </>
         )}
       </main>
     </div>
@@ -272,7 +310,7 @@ function TagsPanel() {
 
   if (loading) {
     return (
-      <div className="flex items-center gap-2 text-sm text-gray-500 py-4">
+      <div className="flex items-center gap-2 text-sm text-ink-subtle py-4">
         <Loader2 className="w-4 h-4 animate-spin" /> Loading tag governance…
       </div>
     );
@@ -283,7 +321,7 @@ function TagsPanel() {
   return (
     <div className="space-y-4">
       {/* Controls strip */}
-      <div className="bg-white border rounded-xl p-4 flex items-center justify-between gap-4 flex-wrap">
+      <div className="bg-bg-elev border rounded-xl p-4 flex items-center justify-between gap-4 flex-wrap">
         <div className="flex items-center gap-5 text-xs text-ink-muted">
           <Metric label="Pending" value={pending.length} tone={pending.length > 0 ? 'warn' : 'neutral'} />
           <Metric label="Master vocab" value={masterCount} tone="neutral" />
@@ -348,7 +386,7 @@ function TagsPanel() {
             {Object.entries(master)
               .sort(([a], [b]) => a.localeCompare(b))
               .map(([ns, tags]) => (
-                <div key={ns} className="bg-white p-4">
+                <div key={ns} className="bg-bg-elev p-4">
                   <div className="font-mono tracking-widest-em text-ink-muted mb-2" style={{ fontSize: 9.5 }}>
                     {ns}
                     <span className="text-ink-faint ml-2">{tags.length}</span>
@@ -416,7 +454,7 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <div className="bg-white border rounded-xl overflow-hidden">
+    <div className="bg-bg-elev border rounded-xl overflow-hidden">
       <div className="px-4 py-3 border-b flex items-center gap-2">
         <span className="inline-flex items-center justify-center text-ink-muted" style={{ width: 18, height: 18 }}>
           {icon}
@@ -524,7 +562,7 @@ function Tb({ active, onClick, icon, children }: { active: boolean; onClick: () 
     <button
       onClick={onClick}
       className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
-        active ? 'text-amber-700 border-amber-700 bg-amber-50/50' : 'text-gray-600 border-transparent hover:bg-gray-50'
+        active ? 'text-warn border-warn bg-warn-soft/50' : 'text-ink-muted border-transparent hover:bg-bg-subtle'
       }`}
     >
       {icon}
@@ -535,15 +573,15 @@ function Tb({ active, onClick, icon, children }: { active: boolean; onClick: () 
 
 function Stat({ label, value, tone = 'primary' }: { label: string; value: number; tone?: 'primary' | 'emerald' | 'blue' | 'amber' | 'gray' }) {
   const colors: Record<string, string> = {
-    primary: 'text-primary',
-    emerald: 'text-emerald-700',
-    blue: 'text-blue-700',
-    amber: 'text-amber-700',
-    gray: 'text-gray-700',
+    primary: 'text-ink',
+    emerald: 'text-success',
+    blue: 'text-info',
+    amber: 'text-warn',
+    gray: 'text-ink-muted',
   };
   return (
-    <div className="bg-white border rounded-xl p-4">
-      <div className="text-xs text-gray-500">{label}</div>
+    <div className="bg-bg-elev border rounded-xl p-4">
+      <div className="text-xs text-ink-subtle">{label}</div>
       <div className={`text-2xl font-semibold ${colors[tone]}`}>{value}</div>
     </div>
   );
@@ -562,7 +600,7 @@ function DataTable({
 }) {
   if (rows.length === 0) {
     return (
-      <div className="bg-white border-2 border-dashed border-gray-200 rounded-xl p-10 text-center text-sm text-gray-500">
+      <div className="bg-bg-elev border-2 border-dashed border-border rounded-xl p-10 text-center text-sm text-ink-subtle">
         No data.
       </div>
     );
@@ -594,7 +632,7 @@ function DataTable({
         render: (r) => (
           <button
             onClick={() => onOpenEnt(String(r.id))}
-            className="text-emerald-700 hover:underline inline-flex items-center gap-1 text-xs"
+            className="text-success hover:underline inline-flex items-center gap-1 text-xs"
           >
             Open <ArrowRight className="w-3 h-3" />
           </button>
@@ -622,7 +660,7 @@ function DataTable({
           r.entrepreneur_id && r.id ? (
             <button
               onClick={() => onOpenBP(String(r.entrepreneur_id), String(r.id))}
-              className="text-amber-700 hover:underline inline-flex items-center gap-1 text-xs"
+              className="text-warn hover:underline inline-flex items-center gap-1 text-xs"
             >
               Open <ArrowRight className="w-3 h-3" />
             </button>
@@ -641,14 +679,14 @@ function DataTable({
   const tabCols = cols[tab];
 
   return (
-    <div className="bg-white border rounded-xl overflow-x-auto">
+    <div className="bg-bg-elev border rounded-xl overflow-x-auto">
       <table className="w-full text-xs">
-        <thead className="bg-gray-50 border-b">
+        <thead className="bg-bg-subtle border-b">
           <tr>
             {tabCols.map((c) => (
               <th
                 key={c.key}
-                className="text-left font-medium text-gray-500 px-3 py-2 whitespace-nowrap"
+                className="text-left font-medium text-ink-subtle px-3 py-2 whitespace-nowrap"
               >
                 {c.label}
               </th>
@@ -657,11 +695,11 @@ function DataTable({
         </thead>
         <tbody className="divide-y">
           {rows.map((r, i) => (
-            <tr key={i} className="hover:bg-gray-50">
+            <tr key={i} className="hover:bg-bg-subtle">
               {tabCols.map((c) => (
                 <td
                   key={c.key}
-                  className="px-3 py-2 align-top whitespace-nowrap text-gray-700"
+                  className="px-3 py-2 align-top whitespace-nowrap text-ink-muted"
                 >
                   {c.render
                     ? c.render(r)

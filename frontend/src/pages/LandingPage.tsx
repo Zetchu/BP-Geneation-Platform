@@ -20,14 +20,8 @@ import {
   Building2,
   Check,
   Loader2,
-  Mail,
-  Rocket,
-  ShieldCheck,
-  Target,
-  TrendingUp,
   User,
   Users,
-  Wallet,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { MarketingNav } from '../components/MarketingNav';
@@ -202,7 +196,7 @@ export function LandingPage() {
             <div className="flex flex-col gap-2.5">
               <Spec k="Storage" v="Neo4j 5.13+ · native vector index" />
               <Spec k="Embeddings" v="all-MiniLM-L6-v2 · 384-dim · cosine" />
-              <Spec k="Brain" v="Kimi K2.5 via Moonshot · tool-calling" />
+              <Spec k="Brain" v="Kimi K2.6 via Moonshot · tool-calling" />
               <Spec k="Surface" v="CopilotKit AG-UI · streaming HITL" />
             </div>
           </div>
@@ -222,7 +216,7 @@ export function LandingPage() {
         <div className="flex flex-col gap-1.5">
           <Logo />
           <span className="text-ink-faint" style={{ fontSize: 11 }}>
-            Built with Deep Agents · Kimi K2.5 · Neo4j
+            Built with Deep Agents · Kimi K2.6 · Neo4j
           </span>
         </div>
         <div
@@ -677,6 +671,3 @@ function GraphDiagram() {
     </svg>
   );
 }
-
-// silence unused-imports for icons we kept available for future enhancements
-void [Mail, Rocket, ShieldCheck, Target, TrendingUp, Wallet];

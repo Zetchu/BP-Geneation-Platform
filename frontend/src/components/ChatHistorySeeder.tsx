@@ -45,9 +45,6 @@ export function ChatHistorySeeder({ conversationId, resetToken, messages }: Prop
     const doSeed = (label: string) => {
       try {
         agent.setMessages(seeded);
-        console.log(
-          `[ChatHistorySeeder:${label}] set ${seeded.length} msgs; agent.messages.length=${agent.messages?.length ?? '?'}`,
-        );
       } catch (err) {
         console.warn(`[ChatHistorySeeder:${label}] setMessages threw`, err);
       }
@@ -59,21 +56,10 @@ export function ChatHistorySeeder({ conversationId, resetToken, messages }: Prop
     const t2 = setTimeout(() => doSeed('t+500'), 500);
     const t3 = setTimeout(() => doSeed('t+1500'), 1500);
 
-    // Diagnostic: poll agent.messages.length to see if/when it's being cleared.
-    let ticks = 0;
-    const poll = setInterval(() => {
-      ticks++;
-      console.log(
-        `[ChatHistorySeeder:poll#${ticks}] agent.messages.length=${agent.messages?.length ?? '?'}, isRunning=${agent.isRunning}, threadId=${agent.threadId}`,
-      );
-      if (ticks >= 6) clearInterval(poll);
-    }, 500);
-
     return () => {
       clearTimeout(t1);
       clearTimeout(t2);
       clearTimeout(t3);
-      clearInterval(poll);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversationId, resetToken, agent]);

@@ -35,6 +35,7 @@ import {
   type StorageKind,
 } from '../services/investorApi';
 import { toast } from '../components/Toast';
+import { confirmDialog } from '../components/ConfirmDialog';
 
 const KIND_META: Record<
   StorageKind,
@@ -147,7 +148,7 @@ export function InvestorStoragePage() {
 
   const handleDelete = async (f: StorageFile) => {
     if (!investorId) return;
-    if (!confirm(`Delete "${f.name}"?`)) return;
+    if (!(await confirmDialog({ title: `Delete "${f.name}"?`, destructive: true }))) return;
     setBusyId(f.id);
     try {
       await deleteStorageFile(investorId, f.id);

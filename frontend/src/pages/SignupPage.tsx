@@ -15,6 +15,11 @@ import { Logo } from '../components/Logo';
 import { Field, DividerWithText, EditorialPanel } from './LoginPage';
 
 type SignupRole = Extract<Role, 'entrepreneur' | 'investor'>;
+const MAX_BCRYPT_PASSWORD_BYTES = 72;
+
+function getUtf8ByteLength(value: string): number {
+  return new TextEncoder().encode(value).length;
+}
 
 export function SignupPage() {
   const navigate = useNavigate();
@@ -38,6 +43,12 @@ export function SignupPage() {
   const onSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError(null);
+
+    if (getUtf8ByteLength(password) > MAX_BCRYPT_PASSWORD_BYTES) {
+      setError('Password cannot be longer than 72 bytes. Use a shorter password or truncate it manually.');
+      return;
+    }
+
     setBusy(true);
     try {
       await signup({
@@ -125,12 +136,13 @@ export function SignupPage() {
                 style={{ height: 36, fontSize: 13 }}
               />
             </Field>
-            <Field label="Password" hint="At least 6 characters.">
+            <Field label="Password" hint="At least 6 characters. Max 72 bytes for bcrypt.">
               <input
                 type="password"
                 autoComplete="new-password"
                 required
                 minLength={6}
+                maxLength={72}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="w-full bg-bg border border-border-strong rounded-sm px-3 outline-none focus:border-accent focus:shadow-glow transition-all"

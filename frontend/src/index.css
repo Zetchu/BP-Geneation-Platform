@@ -246,7 +246,40 @@ body {
 }
 
 /* ─── CopilotKit overrides ─────────────────────────────────────────
-   Hide the default "Powered by CopilotKit" footer label (renders as a
+   Theme the chat onto the design tokens so it reads as part of the app,
+   not a bolted-on widget. CopilotKit reads these CSS custom properties
+   (documented v1 theming surface); they inherit accent swaps via
+   data-accent because they reference the --c-* tokens. */
+:root {
+  --copilot-kit-primary-color: var(--c-accent);
+  --copilot-kit-contrast-color: #ffffff;
+  --copilot-kit-background-color: var(--c-bg-elev);
+  --copilot-kit-secondary-color: var(--c-bg-muted);
+  --copilot-kit-secondary-contrast-color: var(--c-text);
+  --copilot-kit-separator-color: var(--c-border);
+  --copilot-kit-muted-color: var(--c-text-faint);
+}
+
+/* Chat typography + surfaces onto tokens */
+.copilotKitMessages,
+.copilotKitInput {
+  font-family: var(--font-sans) !important;
+}
+.copilotKitInput {
+  border-color: var(--c-border) !important;
+  background: var(--c-bg-elev) !important;
+  color: var(--c-text) !important;
+}
+.copilotKitMessage.copilotKitUserMessage {
+  background: var(--c-accent) !important;
+  color: #fff !important;
+}
+.copilotKitMessage.copilotKitAssistantMessage {
+  background: transparent !important;
+  color: var(--c-text) !important;
+}
+
+/* Hide the default "Powered by CopilotKit" footer label (renders as a
    small floating badge under the input) — we surface attribution as a
    slim chip in each chat sidebar's header instead.
 
