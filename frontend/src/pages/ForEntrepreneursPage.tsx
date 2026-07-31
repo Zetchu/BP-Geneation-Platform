@@ -172,7 +172,7 @@ export function ForEntrepreneursPage() {
         className="text-center text-ink-faint border-t border-border"
         style={{ padding: '40px 32px', marginTop: 40, fontSize: 11 }}
       >
-        Built with Deep Agents · Kimi K2.5 · Neo4j
+        Built with Deep Agents · Kimi K2.6 · Neo4j
       </footer>
     </div>
   );

@@ -24,11 +24,12 @@ import {
   Download,
   Copy,
   Clock,
+  RefreshCw,
 } from 'lucide-react';
-import { MarkdownRenderer } from '../components/MarkdownRenderer';
 import { HITLActions } from '../components/HITLActions';
 import { DataRoomPanel } from '../components/DataRoomPanel';
 import { CardItem } from '../components/CardItem';
+import { ReadinessPanel, useReadiness } from '../components/ReadinessPanel';
 import { ChatHistorySeeder } from '../components/ChatHistorySeeder';
 import { ExportStatusBadge } from '../components/ExportStatusBadge';
 import { BPVisibilitySelector } from '../components/BPVisibilitySelector';
@@ -50,6 +51,7 @@ import {
   deleteConversation,
   updateConversationTitle,
   generateInvestorPack,
+  getExportJob,
   Entrepreneur,
   BusinessPlan,
   Conversation,
@@ -57,6 +59,14 @@ import {
 } from '../services/api';
 import { useWebSocket, ExportStatusPayload } from '../hooks/useWebSocket';
 import { toast } from '../components/Toast';
+import { confirmDialog } from '../components/ConfirmDialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '../components/ui/dialog';
+import { Button } from '../components/ui/button';
 import { Package } from 'lucide-react';
 
 const iconMap: Record<string, React.ElementType> = {
@@ -95,6 +105,10 @@ export function WorkspacePage() {
   const [entrepreneur, setEntrepreneur] = useState<Entrepreneur | null>(null);
   const [businessPlan, setBusinessPlan] = useState<BusinessPlan | null>(null);
   const [activeTab, setActiveTab] = useState<string>('executive-summary');
+  // Bumped on every BP content refresh so the readiness panel re-scores.
+  const [bpVersion, setBpVersion] = useState(0);
+  // One readiness fetch feeds both the sidebar status pills and the strip.
+  const readiness = useReadiness(entrepreneurId, bpId, bpVersion);
   const [loading, setLoading] = useState(true);
   const [showNewBPForm, setShowNewBPForm] = useState(false);
   const [newBPTitle, setNewBPTitle] = useState('');
@@ -105,9 +119,9 @@ export function WorkspacePage() {
   // previous BP's conversation in the chat surface.
   const convStorageKey = bpId ? `conversation_id:${bpId}` : null;
   const [conversations, setConversations] = useState<Conversation[]>([]);
-  const [currentConversationId, setCurrentConversationId] = useState<string | null>(
-    convStorageKey ? sessionStorage.getItem(convStorageKey) : null,
-  );
+  const [currentConversationId, setCurrentConversationId] = useState<
+    string | null
+  >(convStorageKey ? sessionStorage.getItem(convStorageKey) : null);
   const [showConversationList, setShowConversationList] = useState(false);
   const [conversationKey, setConversationKey] = useState(0); // Key to force CopilotChat refresh
   const [historicalMessages, setHistoricalMessages] = useState<Message[]>([]);
@@ -119,8 +133,44 @@ export function WorkspacePage() {
   const [chatCollapsed, setChatCollapsed] = useState(false);
 
   // Investor Pack export state
-  const [exportStatus, setExportStatus] = useState<ExportStatusPayload | null>(null);
+  const [exportStatus, setExportStatus] = useState<ExportStatusPayload | null>(
+    null,
+  );
   const [exportRefreshToken, setExportRefreshToken] = useState(0);
+  // Terminal states count as idle — exportStatus is never cleared.
+  const packInProgress =
+    exportStatus !== null &&
+    !['complete', 'failed'].includes(exportStatus.status);
+  // Deep-link target for the Data Room ("open last export folder"). Carries a
+  // nonce so re-clicking the same folder re-navigates, and so plain sidebar
+  // visits don't re-consume a stale link.
+  const [dataRoomLink, setDataRoomLink] = useState<
+    { path: string; token: number } | undefined
+  >(undefined);
+
+  // Polling fallback: if the WebSocket drops mid-export no terminal event
+  // ever arrives and the Investor Pack button would stay disabled forever.
+  useEffect(() => {
+    if (!packInProgress || !exportStatus?.job_id) return;
+    const jobId = exportStatus.job_id;
+    const timer = setInterval(async () => {
+      try {
+        const job = await getExportJob(jobId);
+        setExportStatus({
+          job_id: job.job_id,
+          status: job.status as ExportStatusPayload['status'],
+          step: job.step,
+          progress: job.progress,
+          folder_path: job.folder_path ?? undefined,
+          files: job.files,
+          error: job.error ?? undefined,
+        });
+      } catch {
+        // Transient — keep polling; the WS may still deliver the event.
+      }
+    }, 8000);
+    return () => clearInterval(timer);
+  }, [packInProgress, exportStatus?.job_id]);
 
   // Workflow status state
   const [workflowStatus, setWorkflowStatus] = useState<string | null>(null);
@@ -139,25 +189,25 @@ export function WorkspacePage() {
     try {
       const bpData = await getBusinessPlanStructure(entrepreneurId, bpId);
       setBusinessPlan(bpData);
+      // Bump so the readiness panel re-scores after any content change.
+      setBpVersion((v) => v + 1);
     } catch (error) {
       console.error('Failed to refresh BP:', error);
     }
   };
 
   const handleDataChange = useCallback(
-    (entityType: string, entityId: string, data: Record<string, unknown>) => {
-      console.log('Data change:', entityType, entityId, data);
-
+    (entityType: string, _entityId: string, _data: Record<string, unknown>) => {
       // Auto-refresh BP when cards are updated
       if (entityType === 'card' && bpId) {
         refreshBPInternal();
       }
     },
-    [bpId, entrepreneurId]
+    [bpId, entrepreneurId],
   );
 
   const handleAgentAction = useCallback(
-    (agentName: string, action: string, data: Record<string, unknown>) => {
+    (agentName: string, action: string, _data: Record<string, unknown>) => {
       setAgentActivity(`${agentName}: ${action}`);
 
       // Clear activity indicator after 3 seconds
@@ -165,7 +215,7 @@ export function WorkspacePage() {
         setAgentActivity(null);
       }, 3000);
     },
-    []
+    [],
   );
 
   // WebSocket connection
@@ -179,15 +229,13 @@ export function WorkspacePage() {
     }
   }, []);
 
-  const { isConnected: wsConnected, error: wsError } = useWebSocket({
+  const { isConnected: wsConnected } = useWebSocket({
     entrepreneurId,
     businessPlanId: bpId,
     onWorkflowUpdate: handleWorkflowUpdate,
     onDataChange: handleDataChange,
     onAgentAction: handleAgentAction,
     onExportStatus: handleExportStatus,
-    onConnect: () => console.log('WebSocket connected'),
-    onDisconnect: () => console.log('WebSocket disconnected'),
   });
 
   // Persist the active conversation per-BP so each BP keeps its own
@@ -344,7 +392,9 @@ export function WorkspacePage() {
   const refreshConversations = async () => {
     if (!entrepreneurId) return;
     try {
-      const convs = await getConversations(entrepreneurId);
+      // Scope to the BP — an unscoped fetch resurfaces the cross-BP
+      // conversation leak fixed in 1ed7512 via the refresh path.
+      const convs = await getConversations(entrepreneurId, bpId);
       setConversations(convs);
     } catch (error) {
       console.error('Failed to refresh conversations:', error);
@@ -354,7 +404,7 @@ export function WorkspacePage() {
   const handleNewConversation = async () => {
     if (!entrepreneurId) return;
     try {
-      const conv = await createConversation(entrepreneurId);
+      const conv = await createConversation(entrepreneurId, undefined, bpId);
       setCurrentConversationId(conv.id);
       setHistoricalMessages([]); // Clear history for new conversation
       setConversationKey((k) => k + 1); // Force CopilotChat refresh
@@ -377,14 +427,12 @@ export function WorkspacePage() {
 
       // Filter to only show user and assistant messages (not tool messages)
       const displayMessages = messages.filter(
-        (m) => m.role === 'user' || (m.role === 'assistant' && m.content)
+        (m) => m.role === 'user' || (m.role === 'assistant' && m.content),
       );
 
       setHistoricalMessages(displayMessages);
       setCurrentConversationId(convId);
       setConversationKey((k) => k + 1); // Force CopilotChat refresh
-
-      console.log(`Loaded ${displayMessages.length} messages for conversation ${convId}`);
     } catch (error) {
       console.error('Failed to load conversation:', error);
       setHistoricalMessages([]);
@@ -392,7 +440,12 @@ export function WorkspacePage() {
   };
 
   const handleDeleteConversation = async (convId: string) => {
-    if (!confirm('Delete this conversation? This cannot be undone.')) return;
+    const ok = await confirmDialog({
+      title: 'Delete this conversation?',
+      description: 'This cannot be undone.',
+      destructive: true,
+    });
+    if (!ok) return;
     try {
       await deleteConversation(convId);
       if (currentConversationId === convId) {
@@ -441,7 +494,7 @@ export function WorkspacePage() {
         setEntrepreneur({
           ...entrepreneur,
           business_plans: entrepreneur.business_plans.map((b) =>
-            b.id === bpId ? { ...b, title } : b
+            b.id === bpId ? { ...b, title } : b,
           ),
         });
       }
@@ -479,8 +532,10 @@ export function WorkspacePage() {
     }
   };
 
-  const handleOpenExportFolder = () => {
-    // Navigate the Data Room panel to the Exports folder
+  const handleOpenExportFolder = (folderPath?: string) => {
+    // Navigate the Data Room panel to the export folder (or its root).
+    // Fresh token per click so repeating the same folder re-navigates.
+    if (folderPath) setDataRoomLink({ path: folderPath, token: Date.now() });
     setActiveTab('__data_room__');
   };
 
@@ -505,12 +560,19 @@ export function WorkspacePage() {
 
   const handleDeleteBP = async () => {
     if (!entrepreneurId || !bpId) return;
-    if (!confirm(`Delete "${businessPlan?.title}" and all its content? This cannot be undone.`)) return;
+    const ok = await confirmDialog({
+      title: `Delete "${businessPlan?.title}" and all its content?`,
+      description: 'This cannot be undone.',
+      destructive: true,
+    });
+    if (!ok) return;
     try {
       await deleteBusinessPlan(entrepreneurId, bpId);
       toast.success('Business plan deleted');
       setShowBPMenu(false);
-      const remaining = (entrepreneur?.business_plans || []).filter((b) => b.id !== bpId);
+      const remaining = (entrepreneur?.business_plans || []).filter(
+        (b) => b.id !== bpId,
+      );
       if (remaining.length > 0) {
         navigate(`/workspace/${entrepreneurId}/${remaining[0].id}`);
       } else {
@@ -528,8 +590,8 @@ export function WorkspacePage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
+      <div className='min-h-screen flex items-center justify-center'>
+        <div className='animate-spin rounded-full h-12 w-12 border-b-2 border-accent'></div>
       </div>
     );
   }
@@ -537,332 +599,378 @@ export function WorkspacePage() {
   const activeTabData = businessPlan?.tabs?.find((t) => t.slug === activeTab);
 
   return (
-    <div className="h-screen bg-bg-subtle flex overflow-hidden">
+    <div className='h-screen bg-bg-subtle flex overflow-hidden'>
       {/* Register HITL actions for CopilotKit (hooks only, no visual output) */}
       <HITLActions />
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className='flex-1 flex flex-col min-w-0'>
         {/* Slim Linear/Vercel-style chrome — breadcrumb + status + actions */}
         <header
-          className="bg-bg border-b border-border flex items-center"
+          className='bg-bg border-b border-border flex items-center'
           style={{ height: 48, paddingInline: 16, gap: 12, flexShrink: 0 }}
         >
           <button
             onClick={goHome}
-            className="inline-flex items-center justify-center text-ink-faint hover:text-ink hover:bg-bg-muted rounded-md transition-colors shrink-0"
+            className='inline-flex items-center justify-center text-ink-faint hover:text-ink hover:bg-bg-muted rounded-md transition-colors shrink-0'
             style={{ width: 28, height: 28 }}
-            title="Back"
-            aria-label="Back"
+            title='Back'
+            aria-label='Back'
           >
-            <ArrowLeft className="w-4 h-4" />
+            <ArrowLeft className='w-4 h-4' />
           </button>
-          <div className="flex items-baseline gap-2 min-w-0">
+          <div className='flex items-baseline gap-2 min-w-0'>
             <span
-              className="text-ink truncate"
-              style={{ fontSize: 14, fontWeight: 600, letterSpacing: '-0.005em' }}
+              className='text-ink truncate'
+              style={{
+                fontSize: 14,
+                fontWeight: 600,
+                letterSpacing: '-0.005em',
+              }}
             >
               {entrepreneur?.company || entrepreneur?.name}
             </span>
             {entrepreneur?.industry && (
-              <span className="text-ink-faint truncate" style={{ fontSize: 11 }}>
+              <span
+                className='text-ink-faint truncate'
+                style={{ fontSize: 11 }}
+              >
                 · {entrepreneur.industry}
               </span>
             )}
           </div>
 
-            {/* BP Selector and Status Indicators */}
-            <div className="flex items-center gap-2 ml-auto">
-              {/* Investor Pack Export status — slim pill matching the chrome */}
-              {bpId && (
-                <ExportStatusBadge
-                  bpId={bpId}
-                  liveStatus={exportStatus}
-                  onOpenFolder={handleOpenExportFolder}
-                  refreshToken={exportRefreshToken}
-                />
-              )}
+          {/* BP Selector and Status Indicators */}
+          <div className='flex items-center gap-2 ml-auto'>
+            {/* Investor Pack Export status — slim pill matching the chrome */}
+            {bpId && (
+              <ExportStatusBadge
+                bpId={bpId}
+                liveStatus={exportStatus}
+                onOpenFolder={handleOpenExportFolder}
+                refreshToken={exportRefreshToken}
+              />
+            )}
 
-              {/* WebSocket Connection Status — compact dot, no label by default */}
+            {/* WebSocket Connection Status — compact dot, no label by default */}
+            <span
+              title={wsConnected ? 'Real-time updates active' : 'Disconnected'}
+              className='inline-flex items-center justify-center'
+              style={{ width: 22, height: 22 }}
+            >
               <span
-                title={wsConnected ? 'Real-time updates active' : 'Disconnected'}
-                className="inline-flex items-center justify-center"
-                style={{ width: 22, height: 22 }}
+                className={`inline-block rounded-full ${
+                  wsConnected ? 'bg-success' : 'bg-danger'
+                } ${wsConnected ? '' : 'animate-pulse'}`}
+                style={{ width: 6, height: 6 }}
+                aria-hidden
+              />
+            </span>
+
+            {/* Agent Activity Indicator — slim pill */}
+            {agentActivity && (
+              <span
+                className='inline-flex items-center gap-1 rounded-sm border border-info/30 bg-info-soft text-info'
+                style={{
+                  height: 26,
+                  padding: '0 8px',
+                  fontSize: 11.5,
+                  fontWeight: 500,
+                }}
+                title={agentActivity}
+              >
+                <Activity className='w-3 h-3 animate-pulse-soft' />
+                <span
+                  className='truncate'
+                  style={{ maxWidth: 140 }}
+                >
+                  {agentActivity}
+                </span>
+              </span>
+            )}
+
+            {/* Workflow Status — slim pill */}
+            {workflowStatus && workflowStatus !== 'completed' && (
+              <span
+                className='inline-flex items-center gap-1.5 rounded-sm border border-warn/30 bg-warn-soft text-warn'
+                style={{
+                  height: 26,
+                  padding: '0 8px',
+                  fontSize: 11.5,
+                  fontWeight: 500,
+                }}
+                title={`Workflow: ${workflowStatus}`}
               >
                 <span
-                  className={`inline-block rounded-full ${
-                    wsConnected ? 'bg-success' : 'bg-danger'
-                  } ${wsConnected ? '' : 'animate-pulse'}`}
+                  className='inline-block rounded-full bg-warn animate-pulse-soft'
                   style={{ width: 6, height: 6 }}
                   aria-hidden
                 />
+                <span
+                  className='truncate'
+                  style={{ maxWidth: 140 }}
+                >
+                  {currentStep || workflowStatus}
+                </span>
               </span>
+            )}
 
-              {/* Agent Activity Indicator — slim pill */}
-              {agentActivity && (
-                <span
-                  className="inline-flex items-center gap-1 rounded-sm border border-info/30 bg-info-soft text-info"
-                  style={{
-                    height: 26,
-                    padding: '0 8px',
-                    fontSize: 11.5,
-                    fontWeight: 500,
-                  }}
-                  title={agentActivity}
+            {entrepreneur?.business_plans &&
+              entrepreneur.business_plans.length > 0 && (
+                <select
+                  value={bpId || ''}
+                  onChange={(e) =>
+                    e.target.value && handleSelectBP({ id: e.target.value })
+                  }
+                  className='bg-bg border border-border-strong rounded-sm outline-none focus:border-accent focus:shadow-glow transition-all'
+                  style={{ height: 28, padding: '0 8px', fontSize: 12 }}
                 >
-                  <Activity className="w-3 h-3 animate-pulse-soft" />
-                  <span className="truncate" style={{ maxWidth: 140 }}>
-                    {agentActivity}
-                  </span>
-                </span>
+                  <option value=''>Select Business Plan</option>
+                  {entrepreneur.business_plans.map((bp) => (
+                    <option
+                      key={bp.id}
+                      value={bp.id}
+                    >
+                      {bp.title}
+                    </option>
+                  ))}
+                </select>
               )}
-
-              {/* Workflow Status — slim pill */}
-              {workflowStatus && workflowStatus !== 'completed' && (
-                <span
-                  className="inline-flex items-center gap-1.5 rounded-sm border border-warn/30 bg-warn-soft text-warn"
-                  style={{
-                    height: 26,
-                    padding: '0 8px',
-                    fontSize: 11.5,
-                    fontWeight: 500,
-                  }}
-                  title={`Workflow: ${workflowStatus}`}
-                >
-                  <span
-                    className="inline-block rounded-full bg-warn animate-pulse-soft"
-                    style={{ width: 6, height: 6 }}
-                    aria-hidden
-                  />
-                  <span className="truncate" style={{ maxWidth: 140 }}>
-                    {currentStep || workflowStatus}
-                  </span>
-                </span>
-              )}
-
-              {entrepreneur?.business_plans &&
-                entrepreneur.business_plans.length > 0 && (
-                  <select
-                    value={bpId || ''}
-                    onChange={(e) =>
-                      e.target.value && handleSelectBP({ id: e.target.value })
-                    }
-                    className="bg-bg border border-border-strong rounded-sm outline-none focus:border-accent focus:shadow-glow transition-all"
-                    style={{ height: 28, padding: '0 8px', fontSize: 12 }}
-                  >
-                    <option value="">Select Business Plan</option>
-                    {entrepreneur.business_plans.map((bp) => (
-                      <option key={bp.id} value={bp.id}>
-                        {bp.title}
-                      </option>
-                    ))}
-                  </select>
+            {bpId && businessPlan && <BPVisibilitySelector bpId={bpId} />}
+            {/* Primary CTA — the Investor Pack was buried in the pencil
+                  dropdown; it's the product's flagship output, so it gets a
+                  first-class header button with live progress feedback. */}
+            {bpId && businessPlan && (
+              <button
+                onClick={handleGenerateInvestorPack}
+                disabled={packInProgress}
+                title={
+                  exportStatus?.status === 'failed'
+                    ? `Export failed — ${exportStatus.error ?? 'unknown error'}. Click to retry.`
+                    : 'Generate the Investor Pack — Excel · Word · PDF'
+                }
+                className={`inline-flex items-center gap-1.5 px-2.5 rounded-sm text-xs font-medium transition-colors disabled:opacity-60 disabled:cursor-not-allowed ${
+                  exportStatus?.status === 'failed'
+                    ? 'bg-danger text-white hover:bg-danger/90'
+                    : 'bg-accent text-white hover:bg-accent-hover'
+                }`}
+                style={{ height: 28 }}
+              >
+                {packInProgress ? (
+                  <span className='h-3 w-3 animate-spin rounded-full border-[1.5px] border-white/40 border-t-white' />
+                ) : exportStatus?.status === 'failed' ? (
+                  <RefreshCw className='w-3.5 h-3.5' />
+                ) : (
+                  <Package className='w-3.5 h-3.5' />
                 )}
-              {bpId && businessPlan && (
-                <BPVisibilitySelector bpId={bpId} />
-              )}
-              {bpId && businessPlan && (
-                <div className="relative">
-                  <button
-                    onClick={() => {
-                      setShowBPMenu((v) => !v);
-                      setRenamingBP(false);
-                      setRenameBPValue(businessPlan.title);
-                    }}
-                    className="inline-flex items-center justify-center bg-bg border border-border-strong hover:bg-bg-subtle text-ink-muted hover:text-ink rounded-sm transition-colors"
-                    style={{ width: 28, height: 28 }}
-                    title="Business plan options"
-                  >
-                    <Pencil className="w-3.5 h-3.5" />
-                  </button>
-                  {showBPMenu && (
-                    <div className="absolute right-0 mt-2 w-64 bg-white border rounded-lg shadow-lg z-40 p-2">
-                      {renamingBP ? (
-                        <div className="flex items-center gap-1 p-1">
-                          <input
-                            type="text"
-                            value={renameBPValue}
-                            onChange={(e) => setRenameBPValue(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') handleRenameBP();
-                              if (e.key === 'Escape') setRenamingBP(false);
-                            }}
-                            className="flex-1 px-2 py-1 border rounded text-sm"
-                            autoFocus
+                {packInProgress
+                  ? 'Generating…'
+                  : exportStatus?.status === 'failed'
+                    ? 'Retry export'
+                    : 'Investor Pack'}
+              </button>
+            )}
+            {bpId && businessPlan && (
+              <div className='relative'>
+                <button
+                  onClick={() => {
+                    setShowBPMenu((v) => !v);
+                    setRenamingBP(false);
+                    setRenameBPValue(businessPlan.title);
+                  }}
+                  className='inline-flex items-center justify-center bg-bg border border-border-strong hover:bg-bg-subtle text-ink-muted hover:text-ink rounded-sm transition-colors'
+                  style={{ width: 28, height: 28 }}
+                  title='Business plan options'
+                >
+                  <Pencil className='w-3.5 h-3.5' />
+                </button>
+                {showBPMenu && (
+                  <div className='absolute right-0 mt-2 w-64 bg-bg-elev border rounded-lg shadow-lg z-40 p-2'>
+                    {renamingBP ? (
+                      <div className='flex items-center gap-1 p-1'>
+                        <input
+                          type='text'
+                          value={renameBPValue}
+                          onChange={(e) => setRenameBPValue(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') handleRenameBP();
+                            if (e.key === 'Escape') setRenamingBP(false);
+                          }}
+                          className='flex-1 px-2 py-1 border rounded text-sm'
+                          autoFocus
+                        />
+                        <button
+                          onClick={handleRenameBP}
+                          className='p-1 text-success hover:bg-success-soft rounded'
+                        >
+                          <Check className='w-4 h-4' />
+                        </button>
+                        <button
+                          onClick={() => setRenamingBP(false)}
+                          className='p-1 text-ink-subtle hover:bg-bg-muted rounded'
+                        >
+                          <X className='w-4 h-4' />
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        <button
+                          onClick={() => setRenamingBP(true)}
+                          className='w-full flex items-center gap-2 px-3 py-2 text-sm text-left hover:bg-bg-subtle rounded'
+                        >
+                          <Pencil className='w-4 h-4' /> Rename plan
+                        </button>
+                        <div className='my-1 border-t' />
+                        {entrepreneurId && bpId && (
+                          <BPTeaserEditor
+                            entrepreneurId={entrepreneurId}
+                            bpId={bpId}
                           />
-                          <button
-                            onClick={handleRenameBP}
-                            className="p-1 text-green-600 hover:bg-green-50 rounded"
-                          >
-                            <Check className="w-4 h-4" />
-                          </button>
-                          <button
-                            onClick={() => setRenamingBP(false)}
-                            className="p-1 text-gray-500 hover:bg-gray-100 rounded"
-                          >
-                            <X className="w-4 h-4" />
-                          </button>
-                        </div>
-                      ) : (
-                        <>
-                          <button
-                            onClick={() => setRenamingBP(true)}
-                            className="w-full flex items-center gap-2 px-3 py-2 text-sm text-left hover:bg-gray-50 rounded"
-                          >
-                            <Pencil className="w-4 h-4" /> Rename plan
-                          </button>
-                          <div className="my-1 border-t" />
-                          {entrepreneurId && bpId && (
-                            <BPTeaserEditor
-                              entrepreneurId={entrepreneurId}
-                              bpId={bpId}
-                            />
-                          )}
-                          <div className="my-1 border-t" />
-                          {entrepreneurId && (
-                            <EntrepreneurDiscoverableToggle
-                              entrepreneurId={entrepreneurId}
-                            />
-                          )}
-                          <div className="my-1 border-t" />
-                          <button
-                            onClick={() => {
-                              setShowBPMenu(false);
-                              handleGenerateInvestorPack();
-                            }}
-                            className="w-full flex items-center gap-2 px-3 py-2 text-sm text-left hover:bg-gray-50 rounded font-medium text-primary"
-                          >
-                            <Package className="w-4 h-4" /> Generate Investor Pack
-                            <span className="ml-auto text-[10px] uppercase bg-primary/10 text-primary px-1.5 py-0.5 rounded">
-                              Excel · Word · PDF
-                            </span>
-                          </button>
-                          <div className="my-1 border-t" />
-                          <button
-                            onClick={() => {
-                              setShowBPMenu(false);
-                              handleExport('markdown');
-                            }}
-                            className="w-full flex items-center gap-2 px-3 py-2 text-sm text-left hover:bg-gray-50 rounded"
-                          >
-                            <Download className="w-4 h-4" /> Export as Markdown
-                          </button>
-                          <button
-                            onClick={() => {
-                              setShowBPMenu(false);
-                              handleExport('html');
-                            }}
-                            className="w-full flex items-center gap-2 px-3 py-2 text-sm text-left hover:bg-gray-50 rounded"
-                          >
-                            <Download className="w-4 h-4" /> Export as HTML
-                          </button>
-                          <button
-                            onClick={() => {
-                              setShowBPMenu(false);
-                              handleDuplicateBP();
-                            }}
-                            className="w-full flex items-center gap-2 px-3 py-2 text-sm text-left hover:bg-gray-50 rounded"
-                          >
-                            <Copy className="w-4 h-4" /> Duplicate plan
-                          </button>
-                          <div className="my-1 border-t" />
-                          <button
-                            onClick={handleDeleteBP}
-                            className="w-full flex items-center gap-2 px-3 py-2 text-sm text-left text-red-600 hover:bg-red-50 rounded"
-                          >
-                            <Trash2 className="w-4 h-4" /> Delete plan
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  )}
-                </div>
+                        )}
+                        <div className='my-1 border-t' />
+                        {entrepreneurId && (
+                          <EntrepreneurDiscoverableToggle
+                            entrepreneurId={entrepreneurId}
+                          />
+                        )}
+                        {/* Investor Pack moved to a primary header button */}
+                        <div className='my-1 border-t' />
+                        <button
+                          onClick={() => {
+                            setShowBPMenu(false);
+                            handleExport('markdown');
+                          }}
+                          className='w-full flex items-center gap-2 px-3 py-2 text-sm text-left hover:bg-bg-subtle rounded'
+                        >
+                          <Download className='w-4 h-4' /> Export as Markdown
+                        </button>
+                        <button
+                          onClick={() => {
+                            setShowBPMenu(false);
+                            handleExport('html');
+                          }}
+                          className='w-full flex items-center gap-2 px-3 py-2 text-sm text-left hover:bg-bg-subtle rounded'
+                        >
+                          <Download className='w-4 h-4' /> Export as HTML
+                        </button>
+                        <button
+                          onClick={() => {
+                            setShowBPMenu(false);
+                            handleDuplicateBP();
+                          }}
+                          className='w-full flex items-center gap-2 px-3 py-2 text-sm text-left hover:bg-bg-subtle rounded'
+                        >
+                          <Copy className='w-4 h-4' /> Duplicate plan
+                        </button>
+                        <div className='my-1 border-t' />
+                        <button
+                          onClick={handleDeleteBP}
+                          className='w-full flex items-center gap-2 px-3 py-2 text-sm text-left text-danger hover:bg-danger-soft rounded'
+                        >
+                          <Trash2 className='w-4 h-4' /> Delete plan
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+            <button
+              onClick={() => setChatCollapsed((v) => !v)}
+              className='inline-flex items-center justify-center bg-bg border border-border-strong hover:bg-bg-subtle text-ink-muted hover:text-ink rounded-sm transition-colors'
+              style={{ width: 28, height: 28 }}
+              title={chatCollapsed ? 'Show chat' : 'Hide chat'}
+            >
+              {chatCollapsed ? (
+                <PanelRightOpen className='w-3.5 h-3.5' />
+              ) : (
+                <PanelRightClose className='w-3.5 h-3.5' />
               )}
-              <button
-                onClick={() => setChatCollapsed((v) => !v)}
-                className="inline-flex items-center justify-center bg-bg border border-border-strong hover:bg-bg-subtle text-ink-muted hover:text-ink rounded-sm transition-colors"
-                style={{ width: 28, height: 28 }}
-                title={chatCollapsed ? 'Show chat' : 'Hide chat'}
-              >
-                {chatCollapsed ? <PanelRightOpen className="w-3.5 h-3.5" /> : <PanelRightClose className="w-3.5 h-3.5" />}
-              </button>
-              <button
-                onClick={() => setShowNewBPForm(true)}
-                className="inline-flex items-center gap-1.5 rounded-sm bg-ink text-bg hover:opacity-90 transition-opacity"
-                style={{ height: 28, padding: '0 10px', fontSize: 12, fontWeight: 500 }}
-              >
-                <Plus className="w-3 h-3" />
-                New Plan
-              </button>
-              <UserMenu />
-            </div>
+            </button>
+            <button
+              onClick={() => setShowNewBPForm(true)}
+              className='inline-flex items-center gap-1.5 rounded-sm bg-ink text-bg hover:opacity-90 transition-opacity'
+              style={{
+                height: 28,
+                padding: '0 10px',
+                fontSize: 12,
+                fontWeight: 500,
+              }}
+            >
+              <Plus className='w-3 h-3' />
+              New Plan
+            </button>
+            <UserMenu />
+          </div>
         </header>
 
         {/* New BP Form Modal */}
-        {showNewBPForm && (
-          <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-            <div className="bg-white rounded-xl p-6 w-full max-w-md">
-              <h2 className="text-xl font-semibold mb-4">New Business Plan</h2>
-              <form onSubmit={handleCreateBP}>
-                <input
-                  type="text"
-                  value={newBPTitle}
-                  onChange={(e) => setNewBPTitle(e.target.value)}
-                  placeholder="Business Plan Title"
-                  className="w-full px-4 py-2 border rounded-lg mb-4"
-                  autoFocus
-                />
-                <div className="flex gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setShowNewBPForm(false)}
-                    className="flex-1 px-4 py-2 border rounded-lg"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={creating}
-                    className="flex-1 px-4 py-2 bg-primary text-white rounded-lg"
-                  >
-                    {creating ? 'Creating...' : 'Create'}
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        )}
+        <Dialog
+          open={showNewBPForm}
+          onOpenChange={setShowNewBPForm}
+        >
+          <DialogContent className='max-w-md'>
+            <DialogHeader>
+              <DialogTitle>New Business Plan</DialogTitle>
+            </DialogHeader>
+            <form onSubmit={handleCreateBP}>
+              <input
+                type='text'
+                value={newBPTitle}
+                onChange={(e) => setNewBPTitle(e.target.value)}
+                placeholder='Business Plan Title'
+                className='w-full px-4 py-2 border rounded-lg mb-4'
+                autoFocus
+              />
+              <div className='flex gap-3'>
+                <Button
+                  type='button'
+                  variant='outline'
+                  className='flex-1'
+                  onClick={() => setShowNewBPForm(false)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type='submit'
+                  disabled={creating}
+                  className='flex-1'
+                >
+                  {creating ? 'Creating...' : 'Create'}
+                </Button>
+              </div>
+            </form>
+          </DialogContent>
+        </Dialog>
 
         {/* Conversation History Panel */}
-        {showConversationList && (
-          <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-            <div className="bg-white rounded-xl p-6 w-full max-w-lg max-h-[80vh] overflow-hidden flex flex-col">
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="text-xl font-semibold">Chat History</h2>
-                <button
-                  onClick={() => setShowConversationList(false)}
-                  className="text-gray-500 hover:text-gray-700"
-                >
-                  &times;
-                </button>
-              </div>
+        <Dialog
+          open={showConversationList}
+          onOpenChange={setShowConversationList}
+        >
+          <DialogContent className='max-w-lg max-h-[80vh] flex flex-col overflow-hidden'>
+            <DialogHeader>
+              <DialogTitle>Chat History</DialogTitle>
+            </DialogHeader>
 
-              {/* New Conversation Button */}
-              <button
-                onClick={handleNewConversation}
-                className="flex items-center gap-2 px-4 py-3 mb-4 border-2 border-dashed border-gray-300 rounded-lg hover:border-primary hover:bg-primary/5 transition-colors"
-              >
-                <PlusCircle className="w-5 h-5 text-primary" />
-                <span className="font-medium">Start New Conversation</span>
-              </button>
+            {/* New Conversation Button */}
+            <button
+              onClick={handleNewConversation}
+              className='flex items-center gap-2 px-4 py-3 mb-4 border-2 border-dashed border-border-strong rounded-lg hover:border-accent hover:bg-accent-soft transition-colors'
+            >
+              <PlusCircle className='w-5 h-5 text-accent' />
+              <span className='font-medium'>Start New Conversation</span>
+            </button>
 
-              {/* Conversation List */}
-              <div className="flex-1 overflow-y-auto space-y-2">
+            {/* Conversation List */}
+            <div className='flex-1 overflow-y-auto space-y-2'>
                 {conversations.length === 0 ? (
-                  <div className="text-center py-8 text-gray-500">
-                    <MessageSquare className="w-12 h-12 mx-auto mb-3 text-gray-300" />
+                  <div className='text-center py-8 text-ink-subtle'>
+                    <MessageSquare className='w-12 h-12 mx-auto mb-3 text-ink-faint' />
                     <p>No conversations yet</p>
-                    <p className="text-sm">Start chatting to create your first conversation</p>
+                    <p className='text-sm'>
+                      Start chatting to create your first conversation
+                    </p>
                   </div>
                 ) : (
                   conversations.map((conv) => (
@@ -870,46 +978,53 @@ export function WorkspacePage() {
                       key={conv.id}
                       className={`flex items-start gap-3 p-3 rounded-lg border transition-colors ${
                         currentConversationId === conv.id
-                          ? 'border-primary bg-primary/5'
-                          : 'border-gray-200 hover:border-gray-300 hover:bg-gray-50'
+                          ? 'border-accent bg-accent-soft'
+                          : 'border-border hover:border-border-strong hover:bg-bg-subtle'
                       } ${editingConvId === conv.id ? '' : 'cursor-pointer'}`}
                       onClick={() => {
-                        if (editingConvId !== conv.id) handleSelectConversation(conv.id);
+                        if (editingConvId !== conv.id)
+                          handleSelectConversation(conv.id);
                       }}
                     >
-                      <MessageSquare className="w-5 h-5 text-gray-400 mt-0.5" />
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between gap-2">
+                      <MessageSquare className='w-5 h-5 text-ink-faint mt-0.5' />
+                      <div className='flex-1 min-w-0'>
+                        <div className='flex items-center justify-between gap-2'>
                           {editingConvId === conv.id ? (
                             <input
-                              type="text"
+                              type='text'
                               value={editingConvTitle}
-                              onChange={(e) => setEditingConvTitle(e.target.value)}
+                              onChange={(e) =>
+                                setEditingConvTitle(e.target.value)
+                              }
                               onClick={(e) => e.stopPropagation()}
                               onKeyDown={(e) => {
-                                if (e.key === 'Enter') handleRenameConversation(conv.id);
+                                if (e.key === 'Enter')
+                                  handleRenameConversation(conv.id);
                                 if (e.key === 'Escape') setEditingConvId(null);
                               }}
-                              className="flex-1 px-2 py-1 border rounded text-sm"
+                              className='flex-1 px-2 py-1 border rounded text-sm'
                               autoFocus
                             />
                           ) : (
-                            <h3 className="font-medium text-sm truncate">{conv.title}</h3>
+                            <h3 className='font-medium text-sm truncate'>
+                              {conv.title}
+                            </h3>
                           )}
-                          <span className="text-xs text-gray-400 ml-2 flex-shrink-0">
+                          <span className='text-xs text-ink-faint ml-2 flex-shrink-0'>
                             {new Date(conv.created_at).toLocaleDateString()}
                           </span>
                         </div>
-                        {conv.last_message_preview && editingConvId !== conv.id && (
-                          <p className="text-sm text-gray-500 truncate mt-1">
-                            {conv.last_message_preview}
-                          </p>
-                        )}
-                        <p className="text-xs text-gray-400 mt-1">
+                        {conv.last_message_preview &&
+                          editingConvId !== conv.id && (
+                            <p className='text-sm text-ink-subtle truncate mt-1'>
+                              {conv.last_message_preview}
+                            </p>
+                          )}
+                        <p className='text-xs text-ink-faint mt-1'>
                           {conv.message_count} messages
                         </p>
                       </div>
-                      <div className="flex items-center gap-1">
+                      <div className='flex items-center gap-1'>
                         {editingConvId === conv.id ? (
                           <>
                             <button
@@ -917,20 +1032,20 @@ export function WorkspacePage() {
                                 e.stopPropagation();
                                 handleRenameConversation(conv.id);
                               }}
-                              className="p-1 text-green-600 hover:bg-green-50 rounded"
-                              title="Save"
+                              className='p-1 text-success hover:bg-success-soft rounded'
+                              title='Save'
                             >
-                              <Check className="w-4 h-4" />
+                              <Check className='w-4 h-4' />
                             </button>
                             <button
                               onClick={(e) => {
                                 e.stopPropagation();
                                 setEditingConvId(null);
                               }}
-                              className="p-1 text-gray-500 hover:bg-gray-100 rounded"
-                              title="Cancel"
+                              className='p-1 text-ink-subtle hover:bg-bg-muted rounded'
+                              title='Cancel'
                             >
-                              <X className="w-4 h-4" />
+                              <X className='w-4 h-4' />
                             </button>
                           </>
                         ) : (
@@ -941,20 +1056,20 @@ export function WorkspacePage() {
                                 setEditingConvId(conv.id);
                                 setEditingConvTitle(conv.title);
                               }}
-                              className="p-1 text-gray-400 hover:text-blue-500 transition-colors"
-                              title="Rename conversation"
+                              className='p-1 text-ink-faint hover:text-accent transition-colors'
+                              title='Rename conversation'
                             >
-                              <Pencil className="w-4 h-4" />
+                              <Pencil className='w-4 h-4' />
                             </button>
                             <button
                               onClick={(e) => {
                                 e.stopPropagation();
                                 handleDeleteConversation(conv.id);
                               }}
-                              className="p-1 text-gray-400 hover:text-red-500 transition-colors"
-                              title="Delete conversation"
+                              className='p-1 text-ink-faint hover:text-danger transition-colors'
+                              title='Delete conversation'
                             >
-                              <Trash2 className="w-4 h-4" />
+                              <Trash2 className='w-4 h-4' />
                             </button>
                           </>
                         )}
@@ -963,120 +1078,171 @@ export function WorkspacePage() {
                   ))
                 )}
               </div>
-            </div>
-          </div>
-        )}
+          </DialogContent>
+        </Dialog>
 
         {/* Content */}
-        <div className="flex-1 flex overflow-hidden">
+        <div className='flex-1 flex overflow-hidden'>
           {businessPlan ? (
             <>
               {/* Tabs Sidebar */}
-              <div className="w-48 md:w-56 lg:w-64 bg-white border-r overflow-y-auto flex-shrink-0">
-                <div className="p-4">
-                  <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-3">
+              <div className='w-48 md:w-56 lg:w-64 bg-bg-elev border-r overflow-y-auto flex-shrink-0'>
+                <div className='p-4'>
+                  <h2 className='text-sm font-semibold text-ink-subtle uppercase tracking-wider mb-3'>
                     Sections
                   </h2>
-                  <nav className="space-y-1">
+                  <nav className='space-y-1'>
                     {businessPlan.tabs?.map((tab) => {
                       const Icon = iconMap[tab.icon || 'FileText'] || FileText;
+                      // Readiness status merged into the nav: the count pill
+                      // is tinted by section status (green solid / amber thin),
+                      // and empty sections show a hollow dot instead of a pill.
+                      const section = readiness.data?.sections.find(
+                        (s) => s.slug === tab.slug,
+                      );
+                      const status = section?.status;
+                      const pillClass =
+                        status === 'solid'
+                          ? 'bg-success-soft text-success'
+                          : status === 'thin'
+                            ? 'bg-warn-soft text-warn'
+                            : 'bg-bg-muted text-ink-subtle';
+                      const statusTitle =
+                        status === 'solid'
+                          ? 'Solid — investor-ready depth'
+                          : status === 'thin'
+                            ? 'Thin — needs more depth'
+                            : status === 'missing'
+                              ? 'Missing — not written yet'
+                              : undefined;
                       return (
                         <button
                           key={tab.id}
                           onClick={() => setActiveTab(tab.slug)}
+                          title={statusTitle}
                           className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-left transition-colors ${
                             activeTab === tab.slug
-                              ? 'bg-primary/10 text-primary'
-                              : 'hover:bg-gray-100 text-gray-700'
+                              ? 'bg-accent-soft text-accent-text'
+                              : 'hover:bg-bg-muted text-ink-muted'
                           }`}
                         >
-                          <Icon className="w-5 h-5" />
-                          <span className="text-sm font-medium">{tab.name}</span>
-                          {tab.cards.length > 0 && (
-                            <span className="ml-auto text-xs bg-gray-200 px-2 py-0.5 rounded-full">
+                          <Icon className='w-5 h-5' />
+                          <span className='text-sm font-medium'>
+                            {tab.name}
+                          </span>
+                          {tab.cards.length > 0 ? (
+                            <span
+                              className={`ml-auto text-xs px-2 py-0.5 rounded-full font-medium ${pillClass}`}
+                            >
                               {tab.cards.length}
                             </span>
+                          ) : (
+                            <span
+                              className='ml-auto h-2 w-2 rounded-full border border-border-strong'
+                              aria-label='Empty section'
+                            />
                           )}
                         </button>
                       );
                     })}
                   </nav>
 
-                  <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-3 mt-6">
+                  <h2 className='text-sm font-semibold text-ink-subtle uppercase tracking-wider mb-3 mt-6'>
                     Workspace
                   </h2>
-                  <nav className="space-y-1">
+                  <nav className='space-y-1'>
                     <button
                       onClick={() => setActiveTab('__data_room__')}
                       className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-left transition-colors ${
                         activeTab === '__data_room__'
-                          ? 'bg-primary/10 text-primary'
-                          : 'hover:bg-gray-100 text-gray-700'
+                          ? 'bg-accent-soft text-accent-text'
+                          : 'hover:bg-bg-muted text-ink-muted'
                       }`}
                     >
-                      <Briefcase className="w-5 h-5" />
-                      <span className="text-sm font-medium">Data Room</span>
+                      <Briefcase className='w-5 h-5' />
+                      <span className='text-sm font-medium'>Data Room</span>
                     </button>
                   </nav>
-
                 </div>
               </div>
 
               {/* Tab Content */}
-              <div className="flex-1 overflow-y-auto">
+              <div className='flex-1 overflow-y-auto'>
                 {activeTab === '__data_room__' ? (
-                  <DataRoomPanel bpId={bpId || ''} />
+                  <DataRoomPanel
+                    bpId={bpId || ''}
+                    deepLink={dataRoomLink}
+                  />
                 ) : (
-                <div className="max-w-6xl mx-auto p-6">
-                  <h2 className="text-2xl font-bold mb-6">
-                    {activeTabData?.name || 'Select a section'}
-                  </h2>
+                  <div className='max-w-6xl mx-auto p-6'>
+                    {entrepreneurId && bpId && (
+                      <ReadinessPanel
+                        data={readiness.data}
+                        loading={readiness.loading}
+                        error={readiness.error}
+                        onReload={readiness.reload}
+                        onSelectSection={(slug) => setActiveTab(slug)}
+                        className='mb-6'
+                      />
+                    )}
+                    <h2 className='text-2xl font-bold mb-6'>
+                      {activeTabData?.name || 'Select a section'}
+                    </h2>
 
-                  {activeTabData?.cards && activeTabData.cards.length > 0 ? (
-                    <div className="grid grid-cols-6 gap-6">
-                      {activeTabData.cards.map((card) => {
-                        const colSpan = card.layout === 'third' ? 'col-span-6 md:col-span-2'
-                                      : card.layout === 'half' ? 'col-span-6 md:col-span-3'
-                                      : 'col-span-6';
-                        return (
-                          <div key={card.id} className={colSpan}>
-                            <CardItem card={card} onChanged={refreshBP} />
-                          </div>
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <div className="bg-white rounded-xl shadow-sm border p-12 text-center">
-                      <FileText className="w-12 h-12 text-gray-300 mx-auto mb-4" />
-                      <h3 className="text-lg font-medium text-gray-900 mb-2">
-                        No content yet
-                      </h3>
-                      <p className="text-gray-500 mb-4">
-                        Use the AI assistant to generate content for this
-                        section.
-                      </p>
-                    </div>
-                  )}
-                </div>
+                    {activeTabData?.cards && activeTabData.cards.length > 0 ? (
+                      <div className='grid grid-cols-6 gap-6'>
+                        {activeTabData.cards.map((card) => {
+                          const colSpan =
+                            card.layout === 'third'
+                              ? 'col-span-6 md:col-span-2'
+                              : card.layout === 'half'
+                                ? 'col-span-6 md:col-span-3'
+                                : 'col-span-6';
+                          return (
+                            <div
+                              key={card.id}
+                              className={colSpan}
+                            >
+                              <CardItem
+                                card={card}
+                                onChanged={refreshBP}
+                              />
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className='bg-bg-elev rounded-xl shadow-sm border p-12 text-center'>
+                        <FileText className='w-12 h-12 text-ink-faint mx-auto mb-4' />
+                        <h3 className='text-lg font-medium text-ink mb-2'>
+                          No content yet
+                        </h3>
+                        <p className='text-ink-subtle mb-4'>
+                          Use the AI assistant to generate content for this
+                          section.
+                        </p>
+                      </div>
+                    )}
+                  </div>
                 )}
               </div>
             </>
           ) : (
             /* No BP Selected */
-            <div className="flex-1 flex items-center justify-center">
-              <div className="text-center">
-                <Briefcase className="w-16 h-16 text-gray-300 mx-auto mb-4" />
-                <h2 className="text-xl font-semibold text-gray-900 mb-2">
+            <div className='flex-1 flex items-center justify-center'>
+              <div className='text-center'>
+                <Briefcase className='w-16 h-16 text-ink-faint mx-auto mb-4' />
+                <h2 className='text-xl font-semibold text-ink mb-2'>
                   No Business Plan Selected
                 </h2>
-                <p className="text-gray-500 mb-6">
+                <p className='text-ink-subtle mb-6'>
                   Create a new business plan to get started
                 </p>
                 <button
                   onClick={() => setShowNewBPForm(true)}
-                  className="inline-flex items-center gap-2 px-6 py-3 bg-primary text-white rounded-lg hover:bg-primary/90"
+                  className='inline-flex items-center gap-2 px-6 py-3 bg-ink text-bg rounded-lg hover:opacity-90'
                 >
-                  <Plus className="w-5 h-5" />
+                  <Plus className='w-5 h-5' />
                   Create Business Plan
                 </button>
               </div>
@@ -1088,7 +1254,9 @@ export function WorkspacePage() {
       {/* CopilotKit Chat Sidebar */}
       <div
         className={`h-screen flex flex-col bg-bg border-l border-border transition-all duration-200 ${
-          chatCollapsed ? 'w-0 overflow-hidden border-l-0' : 'w-full md:w-[400px]'
+          chatCollapsed
+            ? 'w-0 overflow-hidden border-l-0'
+            : 'w-full md:w-[400px]'
         }`}
       >
         {/* Header — single line with conversation context, history, new conv. */}
@@ -1096,7 +1264,8 @@ export function WorkspacePage() {
           const cur = currentConversationId
             ? conversations.find((c) => c.id === currentConversationId)
             : null;
-          const primary = cur?.title || (businessPlan?.title ?? 'New conversation');
+          const primary =
+            cur?.title || (businessPlan?.title ?? 'New conversation');
           return (
             <ChatHeader
               context={cur ? null : businessPlan ? 'BP' : null}
@@ -1107,12 +1276,12 @@ export function WorkspacePage() {
                     onClick={() => setShowConversationList(true)}
                     title={`Chat history (${conversations.length})`}
                     badge={conversations.length}
-                    icon={<Clock className="w-3.5 h-3.5" />}
+                    icon={<Clock className='w-3.5 h-3.5' />}
                   />
                   <HeaderIconBtn
                     onClick={handleNewConversation}
-                    title="New conversation"
-                    icon={<PlusCircle className="w-3.5 h-3.5" />}
+                    title='New conversation'
+                    icon={<PlusCircle className='w-3.5 h-3.5' />}
                   />
                 </>
               }
@@ -1132,7 +1301,7 @@ export function WorkspacePage() {
              Key depends ONLY on bpId — conversation switches are handled by the seeder
              updating the messages context, NOT by remounting CopilotChat (which would
              wipe the seeded state). */}
-        <div className="flex-1 min-h-0 overflow-hidden">
+        <div className='flex-1 min-h-0 overflow-hidden'>
           <SuggestionChips
             context={{
               kind: 'entrepreneur',
@@ -1154,7 +1323,7 @@ export function WorkspacePage() {
                       bpTitle: businessPlan?.title || null,
                     }),
             }}
-            className="h-full"
+            className='h-full'
             onSubmitMessage={() => {
               // Refresh BP data and conversations after each message
               setTimeout(() => {

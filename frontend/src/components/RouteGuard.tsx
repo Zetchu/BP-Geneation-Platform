@@ -23,7 +23,7 @@ export function RouteGuard({ children, requireRole }: Props) {
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <Loader2 className="w-8 h-8 animate-spin text-gray-400" />
+        <Loader2 className="w-8 h-8 animate-spin text-ink-faint" />
       </div>
     );
   }
@@ -37,6 +37,21 @@ export function RouteGuard({ children, requireRole }: Props) {
     const allowed = Array.isArray(requireRole) ? requireRole : [requireRole];
     if (!allowed.includes(user.role)) {
       return <Navigate to="/app" replace />;
+    }
+  }
+
+  // Identity pinning: an investor editing the URL to another investor's id
+  // would only get raw 403s from the API (which now verifies the JWT) — give
+  // them a clean redirect to their own workspace instead.
+  if (user.role === 'investor' && user.profile_id) {
+    const m = location.pathname.match(/^\/investor\/([^/]+)(\/.*)?$/);
+    if (m && m[1] !== user.profile_id) {
+      return (
+        <Navigate
+          to={`/investor/${user.profile_id}${m[2] ?? ''}`}
+          replace
+        />
+      );
     }
   }
 
