@@ -113,6 +113,49 @@ class VisibilityService:
         )
         return bool(rows)
 
+    # ------------------------------------------------------------ owners
+
+    async def get_bp_owner(self, bp_id: str) -> Optional[str]:
+        """Entrepreneur id that owns this BP, or None if the BP doesn't exist."""
+        if not neo4j_conn.is_connected():
+            return None
+        query = """
+        MATCH (e:Entrepreneur {platform: $platform})
+              -[:HAS_BP]->(bp:BusinessPlan {id: $bp_id, platform: $platform})
+        RETURN e.id AS entrepreneur_id LIMIT 1
+        """
+        rows = await neo4j_conn.execute_query(
+            query, {"bp_id": bp_id, "platform": PLATFORM}
+        )
+        return rows[0]["entrepreneur_id"] if rows else None
+
+    async def get_card_owner(self, card_id: str) -> Optional[str]:
+        """Entrepreneur id that owns the BP containing this card, or None."""
+        if not neo4j_conn.is_connected():
+            return None
+        query = """
+        MATCH (e:Entrepreneur {platform: $platform})-[:HAS_BP]->(:BusinessPlan)
+              -[:HAS_TAB]->(:Tab)-[:HAS_CARD]->(c:Card {id: $card_id})
+        RETURN e.id AS entrepreneur_id LIMIT 1
+        """
+        rows = await neo4j_conn.execute_query(
+            query, {"card_id": card_id, "platform": PLATFORM}
+        )
+        return rows[0]["entrepreneur_id"] if rows else None
+
+    async def get_conversation_owner(self, conversation_id: str) -> Optional[str]:
+        """Entrepreneur id that owns this conversation, or None."""
+        if not neo4j_conn.is_connected():
+            return None
+        query = """
+        MATCH (c:Conversation {id: $conversation_id, platform: $platform})
+        RETURN c.entrepreneur_id AS entrepreneur_id LIMIT 1
+        """
+        rows = await neo4j_conn.execute_query(
+            query, {"conversation_id": conversation_id, "platform": PLATFORM}
+        )
+        return rows[0]["entrepreneur_id"] if rows else None
+
     # ------------------------------------------------------------- write
 
     async def set_bp_visibility(

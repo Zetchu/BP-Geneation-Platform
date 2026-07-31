@@ -6,9 +6,10 @@ Users can view their old conversations and continue or start new ones.
 """
 
 from typing import Optional
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 
+from app.api.guards import require_conversation_owner, require_entrepreneur_access
 from app.services.conversation_service import conversation_service
 
 router = APIRouter(prefix="/conversations", tags=["Conversations"])
@@ -36,7 +37,7 @@ class MessageCreate(BaseModel):
 # Conversation Endpoints
 # -------------------------------------------------------------------------
 
-@router.get("/entrepreneur/{entrepreneur_id}")
+@router.get("/entrepreneur/{entrepreneur_id}", dependencies=[Depends(require_entrepreneur_access)])
 async def list_conversations(entrepreneur_id: str, limit: int = 50, business_plan_id: Optional[str] = None):
     """Get conversations for an entrepreneur, optionally scoped to a BP."""
     if not conversation_service.is_available():
@@ -53,7 +54,7 @@ async def list_conversations(entrepreneur_id: str, limit: int = 50, business_pla
     return {"conversations": conversations}
 
 
-@router.post("/entrepreneur/{entrepreneur_id}")
+@router.post("/entrepreneur/{entrepreneur_id}", dependencies=[Depends(require_entrepreneur_access)])
 async def create_conversation(entrepreneur_id: str, data: ConversationCreate):
     """Create a new conversation for an entrepreneur."""
     if not conversation_service.is_available():
@@ -77,7 +78,7 @@ async def create_conversation(entrepreneur_id: str, data: ConversationCreate):
     return {"conversation": conversation}
 
 
-@router.get("/entrepreneur/{entrepreneur_id}/latest")
+@router.get("/entrepreneur/{entrepreneur_id}/latest", dependencies=[Depends(require_entrepreneur_access)])
 async def get_latest_conversation(entrepreneur_id: str, business_plan_id: Optional[str] = None):
     """Get the most recent conversation for an entrepreneur, optionally scoped to a BP."""
     if not conversation_service.is_available():
@@ -94,7 +95,7 @@ async def get_latest_conversation(entrepreneur_id: str, business_plan_id: Option
     return {"conversation": conversation}
 
 
-@router.get("/{conversation_id}")
+@router.get("/{conversation_id}", dependencies=[Depends(require_conversation_owner)])
 async def get_conversation(conversation_id: str):
     """Get a conversation by ID with all messages."""
     if not conversation_service.is_available():
@@ -114,7 +115,7 @@ async def get_conversation(conversation_id: str):
     return {"conversation": conversation}
 
 
-@router.get("/{conversation_id}/transcript")
+@router.get("/{conversation_id}/transcript", dependencies=[Depends(require_conversation_owner)])
 async def get_transcript(conversation_id: str):
     """Get a readable conversation transcript."""
     if not conversation_service.is_available():
@@ -150,7 +151,7 @@ async def get_transcript(conversation_id: str):
     }
 
 
-@router.patch("/{conversation_id}")
+@router.patch("/{conversation_id}", dependencies=[Depends(require_conversation_owner)])
 async def update_conversation(conversation_id: str, data: ConversationUpdate):
     """Update a conversation's title."""
     if not conversation_service.is_available():
@@ -173,7 +174,7 @@ async def update_conversation(conversation_id: str, data: ConversationUpdate):
     return {"success": True}
 
 
-@router.delete("/{conversation_id}")
+@router.delete("/{conversation_id}", dependencies=[Depends(require_conversation_owner)])
 async def delete_conversation(conversation_id: str):
     """Delete a conversation and all its messages."""
     if not conversation_service.is_available():
@@ -197,7 +198,7 @@ async def delete_conversation(conversation_id: str):
 # Message Endpoints
 # -------------------------------------------------------------------------
 
-@router.get("/{conversation_id}/messages")
+@router.get("/{conversation_id}/messages", dependencies=[Depends(require_conversation_owner)])
 async def get_messages(
     conversation_id: str,
     limit: int = 100,
@@ -219,7 +220,7 @@ async def get_messages(
     return {"messages": messages}
 
 
-@router.post("/{conversation_id}/messages")
+@router.post("/{conversation_id}/messages", dependencies=[Depends(require_conversation_owner)])
 async def add_message(conversation_id: str, data: MessageCreate):
     """Add a message to a conversation."""
     if not conversation_service.is_available():

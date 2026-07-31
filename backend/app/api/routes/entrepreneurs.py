@@ -11,6 +11,11 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 
 from app.agents.neo4j_agent import neo4j_agent
+from app.api.guards import (
+    require_bp_owner,
+    require_card_owner,
+    require_entrepreneur_access,
+)
 from app.core.auth_dependencies import (
     CurrentUser,
     current_user,
@@ -106,9 +111,9 @@ async def get_public_entrepreneur_profile(
 
 
 # Entrepreneur Endpoints
-@router.get("/")
+@router.get("/", dependencies=[Depends(require_role("admin"))])
 async def list_entrepreneurs():
-    """Get all entrepreneurs."""
+    """Get all entrepreneurs — admin only."""
     if not neo4j_agent.is_available():
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -119,9 +124,9 @@ async def list_entrepreneurs():
     return {"entrepreneurs": entrepreneurs}
 
 
-@router.post("/")
+@router.post("/", dependencies=[Depends(require_role("admin"))])
 async def create_entrepreneur(data: EntrepreneurCreate):
-    """Create a new entrepreneur."""
+    """Create a new entrepreneur — admin only (signup creates profiles via /auth)."""
     if not neo4j_agent.is_available():
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -145,7 +150,7 @@ async def create_entrepreneur(data: EntrepreneurCreate):
     return result.data
 
 
-@router.get("/{entrepreneur_id}")
+@router.get("/{entrepreneur_id}", dependencies=[Depends(require_entrepreneur_access)])
 async def get_entrepreneur(entrepreneur_id: str):
     """Get an entrepreneur by ID with their business plans."""
     if not neo4j_agent.is_available():
@@ -165,7 +170,7 @@ async def get_entrepreneur(entrepreneur_id: str):
     return entrepreneur
 
 
-@router.patch("/{entrepreneur_id}")
+@router.patch("/{entrepreneur_id}", dependencies=[Depends(require_entrepreneur_access)])
 async def update_entrepreneur(entrepreneur_id: str, data: EntrepreneurUpdate):
     """Update an entrepreneur's details."""
     if not neo4j_agent.is_available():
@@ -186,7 +191,7 @@ async def update_entrepreneur(entrepreneur_id: str, data: EntrepreneurUpdate):
     return {"success": True}
 
 
-@router.delete("/{entrepreneur_id}")
+@router.delete("/{entrepreneur_id}", dependencies=[Depends(require_entrepreneur_access)])
 async def delete_entrepreneur(entrepreneur_id: str):
     """Delete an entrepreneur and cascade-delete all their business plans, conversations, and data rooms."""
     if not neo4j_agent.is_available():
@@ -216,7 +221,7 @@ async def delete_entrepreneur(entrepreneur_id: str):
 
 
 # Business Plan Endpoints
-@router.post("/{entrepreneur_id}/business-plans")
+@router.post("/{entrepreneur_id}/business-plans", dependencies=[Depends(require_entrepreneur_access)])
 async def create_business_plan(entrepreneur_id: str, data: BusinessPlanCreate):
     """Create a new business plan for an entrepreneur."""
     if not neo4j_agent.is_available():
@@ -247,7 +252,7 @@ async def create_business_plan(entrepreneur_id: str, data: BusinessPlanCreate):
     return result.data
 
 
-@router.get("/{entrepreneur_id}/business-plans/{bp_id}")
+@router.get("/{entrepreneur_id}/business-plans/{bp_id}", dependencies=[Depends(require_bp_owner)])
 async def get_business_plan_structure(entrepreneur_id: str, bp_id: str):
     """Get the full structure of a business plan."""
     if not neo4j_agent.is_available():
@@ -267,7 +272,7 @@ async def get_business_plan_structure(entrepreneur_id: str, bp_id: str):
     return bp_structure
 
 
-@router.post("/{entrepreneur_id}/business-plans/{bp_id}/duplicate")
+@router.post("/{entrepreneur_id}/business-plans/{bp_id}/duplicate", dependencies=[Depends(require_bp_owner)])
 async def duplicate_business_plan(entrepreneur_id: str, bp_id: str):
     """Duplicate a business plan (tabs + cards only)."""
     if not neo4j_agent.is_available():
@@ -290,7 +295,7 @@ async def duplicate_business_plan(entrepreneur_id: str, bp_id: str):
     return result.data
 
 
-@router.patch("/{entrepreneur_id}/business-plans/{bp_id}")
+@router.patch("/{entrepreneur_id}/business-plans/{bp_id}", dependencies=[Depends(require_bp_owner)])
 async def update_business_plan(entrepreneur_id: str, bp_id: str, data: BusinessPlanUpdate):
     """Update a business plan's title."""
     if not neo4j_agent.is_available():
@@ -311,7 +316,7 @@ async def update_business_plan(entrepreneur_id: str, bp_id: str, data: BusinessP
     return {"success": True}
 
 
-@router.delete("/{entrepreneur_id}/business-plans/{bp_id}")
+@router.delete("/{entrepreneur_id}/business-plans/{bp_id}", dependencies=[Depends(require_bp_owner)])
 async def delete_business_plan(entrepreneur_id: str, bp_id: str):
     """Delete a business plan."""
     if not neo4j_agent.is_available():
@@ -341,7 +346,7 @@ async def delete_business_plan(entrepreneur_id: str, bp_id: str):
 
 
 # Card Endpoints
-@router.post("/{entrepreneur_id}/business-plans/{bp_id}/tabs/{tab_slug}/cards")
+@router.post("/{entrepreneur_id}/business-plans/{bp_id}/tabs/{tab_slug}/cards", dependencies=[Depends(require_bp_owner)])
 async def add_card(entrepreneur_id: str, bp_id: str, tab_slug: str, data: CardCreate):
     """Add a new card to a tab."""
     if not neo4j_agent.is_available():
@@ -366,7 +371,7 @@ async def add_card(entrepreneur_id: str, bp_id: str, tab_slug: str, data: CardCr
     return {"card_id": result.entity_id}
 
 
-@router.patch("/cards/{card_id}")
+@router.patch("/cards/{card_id}", dependencies=[Depends(require_card_owner)])
 async def update_card(card_id: str, data: CardUpdate):
     """Update a card's content."""
     if not neo4j_agent.is_available():
@@ -390,7 +395,7 @@ async def update_card(card_id: str, data: CardUpdate):
     return {"success": True}
 
 
-@router.delete("/cards/{card_id}")
+@router.delete("/cards/{card_id}", dependencies=[Depends(require_card_owner)])
 async def delete_card(card_id: str):
     """Delete a card."""
     if not neo4j_agent.is_available():
@@ -410,7 +415,7 @@ async def delete_card(card_id: str):
     return {"success": True}
 
 
-@router.get("/cards/{card_id}/versions")
+@router.get("/cards/{card_id}/versions", dependencies=[Depends(require_card_owner)])
 async def list_card_versions(card_id: str):
     """List previous versions of a card (newest first, up to 50)."""
     if not neo4j_agent.is_available():
@@ -423,7 +428,7 @@ async def list_card_versions(card_id: str):
     return {"versions": versions}
 
 
-@router.post("/cards/{card_id}/versions/{version_id}/restore")
+@router.post("/cards/{card_id}/versions/{version_id}/restore", dependencies=[Depends(require_card_owner)])
 async def restore_card_version(card_id: str, version_id: str):
     """Restore a card to a previous version. The current state is snapshotted first."""
     if not neo4j_agent.is_available():

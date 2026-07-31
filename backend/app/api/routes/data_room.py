@@ -9,15 +9,22 @@ Endpoints for managing the per-business-plan data room:
 import os
 import logging
 from typing import Optional
-from fastapi import APIRouter, HTTPException, UploadFile, File, Form
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 
+from app.api.guards import require_bp_owner
 from app.services.data_room_service import get_data_room_service
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/data-room", tags=["DataRoom"])
+# Every route is scoped to a {bp_id}; the router-level guard resolves the
+# BP's owner and rejects anyone who isn't that entrepreneur or an admin.
+router = APIRouter(
+    prefix="/data-room",
+    tags=["DataRoom"],
+    dependencies=[Depends(require_bp_owner)],
+)
 
 
 # ─── Request models ─────────────────────────────────────────────

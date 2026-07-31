@@ -94,10 +94,13 @@ async def _from_jwt(request: Request) -> Optional[CurrentUser]:
 def _from_service_headers(request: Request) -> Optional[CurrentUser]:
     if not settings.enable_service_auth:
         return None
-    # API key gate first
-    if settings.studio_api_key:
-        if request.headers.get("X-API-Key") != settings.studio_api_key:
-            return None
+    # Service auth is only usable when a shared key is explicitly configured.
+    # Without this, bare X-Entrepreneur-Id/X-Investor-Id/X-Admin-Id headers
+    # would let any caller impersonate any user on guarded routes.
+    if not settings.studio_api_key:
+        return None
+    if request.headers.get("X-API-Key") != settings.studio_api_key:
+        return None
     # Identify the actor via the legacy headers
     actor_type = (request.headers.get("X-Actor-Type") or "").lower()
     ent = request.headers.get("X-Entrepreneur-Id")
