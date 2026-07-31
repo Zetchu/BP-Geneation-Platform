@@ -82,7 +82,7 @@ const components: Components = {
     // deliberately dark (the highlight.js theme targets a dark ground).
     return (
       <code
-        className={`${className || ''} block overflow-x-auto p-4 bg-[#0c0a09] text-[#e7e5e4] rounded-lg text-sm leading-relaxed`}
+        className={`${className || ''} block overflow-x-auto p-4 text-[#e7e5e4] text-sm leading-relaxed`}
         {...props}
       >
         {children}
@@ -90,8 +90,13 @@ const components: Components = {
     );
   },
 
+  // Warm ink (#1a1714), not neutral black — a cool black block on a warm
+  // stone card reads as a foreign object. The <pre> owns the background so
+  // there's exactly one; the border gives it an edge against the card.
   pre: ({ children }) => (
-    <pre className="my-4 rounded-lg overflow-hidden bg-[#0c0a09]">{children}</pre>
+    <pre className="my-4 rounded-lg overflow-hidden bg-[#1a1714] border border-[#2a2521]">
+      {children}
+    </pre>
   ),
 
   // Headers with subtle anchor links

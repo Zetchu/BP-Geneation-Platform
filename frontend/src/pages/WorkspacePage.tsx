@@ -599,7 +599,7 @@ export function WorkspacePage() {
   const activeTabData = businessPlan?.tabs?.find((t) => t.slug === activeTab);
 
   return (
-    <div className='h-screen bg-bg-subtle flex overflow-hidden'>
+    <div className='h-screen bg-bg-canvas flex overflow-hidden'>
       {/* Register HITL actions for CopilotKit (hooks only, no visual output) */}
       <HITLActions />
 
@@ -607,7 +607,7 @@ export function WorkspacePage() {
       <div className='flex-1 flex flex-col min-w-0'>
         {/* Slim Linear/Vercel-style chrome — breadcrumb + status + actions */}
         <header
-          className='bg-bg border-b border-border flex items-center'
+          className='bg-bg-subtle border-b border-border flex items-center'
           style={{ height: 48, paddingInline: 16, gap: 12, flexShrink: 0 }}
         >
           <button
@@ -785,7 +785,7 @@ export function WorkspacePage() {
                   <Pencil className='w-3.5 h-3.5' />
                 </button>
                 {showBPMenu && (
-                  <div className='absolute right-0 mt-2 w-64 bg-bg-elev border rounded-lg shadow-lg z-40 p-2'>
+                  <div className='absolute right-0 mt-2 w-64 bg-bg-overlay border border-border rounded-lg shadow-lg z-40 p-2'>
                     {renamingBP ? (
                       <div className='flex items-center gap-1 p-1'>
                         <input
@@ -1086,7 +1086,7 @@ export function WorkspacePage() {
           {businessPlan ? (
             <>
               {/* Tabs Sidebar */}
-              <div className='w-48 md:w-56 lg:w-64 bg-bg-elev border-r overflow-y-auto flex-shrink-0'>
+              <div className='w-48 md:w-56 lg:w-64 bg-bg-subtle border-r border-border overflow-y-auto flex-shrink-0'>
                 <div className='p-4'>
                   <h2 className='text-sm font-semibold text-ink-subtle uppercase tracking-wider mb-3'>
                     Sections
@@ -1253,7 +1253,7 @@ export function WorkspacePage() {
 
       {/* CopilotKit Chat Sidebar */}
       <div
-        className={`h-screen flex flex-col bg-bg border-l border-border transition-all duration-200 ${
+        className={`h-screen flex flex-col bg-bg-subtle border-l border-border transition-all duration-200 ${
           chatCollapsed
             ? 'w-0 overflow-hidden border-l-0'
             : 'w-full md:w-[400px]'
