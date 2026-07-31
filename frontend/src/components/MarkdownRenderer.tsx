@@ -15,8 +15,10 @@ const components: Components = {
       </table>
     </div>
   ),
+  // bg-bg-muted, not bg-bg-subtle: inside a card the rail tone is only 1.07
+  // contrast and the header row disappears.
   thead: ({ children }) => (
-    <thead className="bg-bg-subtle">{children}</thead>
+    <thead className="bg-bg-muted">{children}</thead>
   ),
   th: ({ children }) => (
     <th className="px-4 py-3 text-left text-xs font-semibold text-ink-subtle uppercase tracking-wider">
@@ -24,7 +26,7 @@ const components: Components = {
     </th>
   ),
   td: ({ children }) => (
-    <td className="px-4 py-3 text-sm text-ink-muted border-t border-border">
+    <td className="px-4 py-3 text-sm text-ink border-t border-border">
       {children}
     </td>
   ),
@@ -99,46 +101,59 @@ const components: Components = {
     </pre>
   ),
 
-  // Headers with subtle anchor links
+  // Heading scale tuned for in-card, long-form reading. The card title is
+  // now a small eyebrow (see CardItem), so markdown owns the document
+  // hierarchy outright. h4 uses the eyebrow treatment so it can never be
+  // confused with h3 at a glance.
   h1: ({ children, id }) => (
-    <h1 id={id} className="text-2xl font-bold mt-8 mb-4 text-ink first:mt-0 group">
+    <h1
+      id={id}
+      className="text-[22px] font-semibold tracking-[-0.015em] mt-8 mb-3 text-ink first:mt-0 group"
+    >
       {children}
       {id && <AnchorLink id={id} />}
     </h1>
   ),
   h2: ({ children, id }) => (
-    <h2 id={id} className="text-xl font-bold mt-8 mb-3 text-ink group">
+    <h2
+      id={id}
+      className="text-[17px] font-semibold mt-7 mb-2 pb-1.5 border-b border-border text-ink group"
+    >
       {children}
       {id && <AnchorLink id={id} />}
     </h2>
   ),
   h3: ({ children, id }) => (
-    <h3 id={id} className="text-lg font-semibold mt-6 mb-2 text-ink group">
+    <h3 id={id} className="text-[15px] font-semibold mt-5 mb-1.5 text-ink group">
       {children}
       {id && <AnchorLink id={id} />}
     </h3>
   ),
   h4: ({ children, id }) => (
-    <h4 id={id} className="text-base font-semibold mt-4 mb-2 text-ink group">
+    <h4
+      id={id}
+      className="tracking-widest-em text-[11px] font-semibold mt-4 mb-1.5 text-ink-subtle group"
+    >
       {children}
       {id && <AnchorLink id={id} />}
     </h4>
   ),
 
-  // Paragraphs
+  // Body copy is full ink, not muted. A whole document set in the
+  // "secondary" colour is a large part of why cards read as washed out.
   p: ({ children }) => (
-    <p className="my-2 leading-relaxed text-ink-muted">{children}</p>
+    <p className="my-3 text-[15px] leading-[1.65] text-ink">{children}</p>
   ),
 
   // Lists
   ul: ({ children }) => (
-    <ul className="my-2 ml-4 space-y-1 list-disc marker:text-ink-faint">{children}</ul>
+    <ul className="my-3 ml-4 space-y-1 list-disc marker:text-ink-faint">{children}</ul>
   ),
   ol: ({ children }) => (
-    <ol className="my-2 ml-4 space-y-1 list-decimal marker:text-ink-subtle">{children}</ol>
+    <ol className="my-3 ml-4 space-y-1 list-decimal marker:text-ink-subtle">{children}</ol>
   ),
   li: ({ children }) => (
-    <li className="text-ink-muted leading-relaxed">{children}</li>
+    <li className="text-[15px] leading-[1.65] text-ink">{children}</li>
   ),
 
   // Links

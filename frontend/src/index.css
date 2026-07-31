@@ -194,6 +194,14 @@ body {
     background-size: 18px 18px;
   }
 
+  /* Readable measure for long-form card content. Constrains the TEXT, not
+     the container, so tables, code blocks and images still run full-bleed.
+     At 15px Geist, 68ch ≈ 620px; the old max-w-6xl column ran ~130
+     characters, roughly double the comfortable limit. */
+  .markdown-measure :is(p, li, blockquote, h1, h2, h3, h4) {
+    max-width: 68ch;
+  }
+
   /* Thin scrollbar for sidebars / chat panels */
   .thin-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
   .thin-scroll::-webkit-scrollbar-thumb { background: var(--c-border); border-radius: 4px; }

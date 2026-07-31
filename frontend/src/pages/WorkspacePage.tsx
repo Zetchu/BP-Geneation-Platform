@@ -25,6 +25,7 @@ import {
   Copy,
   Clock,
   RefreshCw,
+  Sparkle,
 } from 'lucide-react';
 import { HITLActions } from '../components/HITLActions';
 import { DataRoomPanel } from '../components/DataRoomPanel';
@@ -1174,7 +1175,7 @@ export function WorkspacePage() {
                     deepLink={dataRoomLink}
                   />
                 ) : (
-                  <div className='max-w-6xl mx-auto p-6'>
+                  <div className='max-w-5xl mx-auto px-6 py-7'>
                     {entrepreneurId && bpId && (
                       <ReadinessPanel
                         data={readiness.data}
@@ -1182,12 +1183,35 @@ export function WorkspacePage() {
                         error={readiness.error}
                         onReload={readiness.reload}
                         onSelectSection={(slug) => setActiveTab(slug)}
-                        className='mb-6'
+                        className='mb-8'
                       />
                     )}
-                    <h2 className='text-2xl font-bold mb-6'>
-                      {activeTabData?.name || 'Select a section'}
-                    </h2>
+                    {/* The one editorial anchor on this screen. The serif is
+                        already a house pattern (home greeting, readiness
+                        score) — carrying it here ties the workspace to the
+                        brand instead of reading as generic admin chrome. */}
+                    <header className='mb-6'>
+                      <div
+                        className='tracking-widest-em text-ink-faint'
+                        style={{ fontSize: 10, marginBottom: 6 }}
+                      >
+                        {businessPlan?.title ?? 'Business plan'}
+                      </div>
+                      <h2
+                        className='hero-display text-ink'
+                        style={{ fontSize: 34, margin: 0 }}
+                      >
+                        {activeTabData?.name || 'Select a section'}
+                      </h2>
+                      <div className='flex items-center gap-2' style={{ marginTop: 10 }}>
+                        <span className='accent-bar' />
+                        <span className='text-ink-faint' style={{ fontSize: 11 }}>
+                          {activeTabData?.cards?.length
+                            ? `${activeTabData.cards.length} card${activeTabData.cards.length === 1 ? '' : 's'}`
+                            : 'Empty section'}
+                        </span>
+                      </div>
+                    </header>
 
                     {activeTabData?.cards && activeTabData.cards.length > 0 ? (
                       <div className='grid grid-cols-6 gap-6'>
@@ -1212,15 +1236,42 @@ export function WorkspacePage() {
                         })}
                       </div>
                     ) : (
-                      <div className='bg-bg-elev rounded-xl shadow-sm border p-12 text-center'>
-                        <FileText className='w-12 h-12 text-ink-faint mx-auto mb-4' />
-                        <h3 className='text-lg font-medium text-ink mb-2'>
-                          No content yet
-                        </h3>
-                        <p className='text-ink-subtle mb-4'>
-                          Use the AI assistant to generate content for this
-                          section.
+                      <div className='bg-bg-elev rounded-xl shadow-sm border border-border p-12 text-center'>
+                        <FileText className='w-10 h-10 text-ink-faint mx-auto mb-4' />
+                        <p
+                          className='font-serif-italic text-ink-subtle'
+                          style={{ fontSize: 22, margin: 0, marginBottom: 6 }}
+                        >
+                          Nothing here yet.
                         </p>
+                        <p
+                          className='text-ink-faint mx-auto'
+                          style={{ fontSize: 13, maxWidth: 380, marginBottom: 18 }}
+                        >
+                          Ask your co-author to draft{' '}
+                          {activeTabData?.name
+                            ? `“${activeTabData.name}”`
+                            : 'this section'}{' '}
+                          — it reads your Data Room first.
+                        </p>
+                        {/* The old empty state said "use the AI assistant" and
+                            then gave you no way to do it. */}
+                        <button
+                          onClick={() => {
+                            setChatCollapsed(false);
+                            requestAnimationFrame(() => {
+                              const input = document.querySelector<HTMLElement>(
+                                '.copilotKitInput textarea, .copilotKitInput input',
+                              );
+                              input?.focus();
+                            });
+                          }}
+                          className='inline-flex items-center gap-2 rounded-md bg-accent text-white hover:bg-accent-hover transition-colors'
+                          style={{ height: 34, padding: '0 14px', fontSize: 13, fontWeight: 500 }}
+                        >
+                          <Sparkle className='w-3.5 h-3.5' />
+                          Draft this section
+                        </button>
                       </div>
                     )}
                   </div>

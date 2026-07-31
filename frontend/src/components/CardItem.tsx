@@ -18,6 +18,27 @@ interface Props {
   onChanged: () => void | Promise<void>;
 }
 
+/** Agent-written cards usually open with a heading that restates the card
+ *  title ("Revenue Model" → "# Revenue Model & Pricing"). Rendering both
+ *  wastes the top of every card, so drop the leading heading when it's
+ *  effectively the same text. */
+const normalizeHeading = (s: string) =>
+  s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+export function stripDupeHeading(title: string, md: string): string {
+  const m = md.match(/^\s*#{1,2}\s+(.+?)\s*(?:\n|$)/);
+  if (!m) return md;
+  const heading = normalizeHeading(m[1]);
+  const cardTitle = normalizeHeading(title);
+  // Match when either contains the other — "Revenue Model" vs
+  // "Revenue Model & Pricing" is a duplicate in practice.
+  const dupe =
+    heading === cardTitle ||
+    heading.startsWith(cardTitle) ||
+    cardTitle.startsWith(heading);
+  return dupe ? md.slice(m[0].length) : md;
+}
+
 export function CardItem({ card, onChanged }: Props) {
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(card.title);
@@ -142,9 +163,16 @@ export function CardItem({ card, onChanged }: Props) {
   return (
     <>
       <div className="group bg-bg-elev rounded-xl shadow-sm border border-border p-6 relative transition-shadow hover:shadow-md">
-        <div className="flex items-start justify-between gap-3 mb-4">
-          <h3 className="text-lg font-semibold flex-1 text-ink">{card.title}</h3>
-          <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+        <div className="flex items-start justify-between gap-3 mb-4 pb-2 border-b border-border">
+          {/* The card title is metadata, not a heading — the markdown owns
+              the document hierarchy. As a peer-sized h3 it collided with
+              markdown h3s and duplicated the leading h1. */}
+          <h3 className="tracking-widest-em text-[10px] font-semibold text-ink-faint flex-1 pt-1">
+            {card.title}
+          </h3>
+          {/* Quiet but present: opacity-0 until hover made these invisible
+              in screenshots and unreachable on touch. */}
+          <div className="flex items-center gap-1 opacity-40 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
             <button
               onClick={openHistory}
               className="p-1.5 text-ink-faint hover:text-accent hover:bg-accent-soft rounded transition-colors"
@@ -168,7 +196,10 @@ export function CardItem({ card, onChanged }: Props) {
             </button>
           </div>
         </div>
-        <MarkdownRenderer content={card.content_md} className="max-w-none" />
+        <MarkdownRenderer
+          content={stripDupeHeading(card.title, card.content_md)}
+          className={`max-w-none ${card.layout === 'full' || !card.layout ? 'markdown-measure' : ''}`}
+        />
       </div>
 
       <Dialog
