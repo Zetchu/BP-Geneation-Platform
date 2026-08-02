@@ -169,9 +169,17 @@ class EntrepreneurService:
             OPTIONAL MATCH (i:Investor {id: $investor_id, platform: $platform})
                           -[r:CAN_VIEW]->(e)
             """
+        # The feed must only surface entrepreneurs that are actually
+        # reachable people. Orphan profiles (created directly against the
+        # graph, never bound to a login) have no owner, no plans and no way
+        # to accept a follow request — an investor browsing them is looking
+        # at dead rows. Requiring a linked User is the identity test; it does
+        # NOT hide a legitimate new signup who simply hasn't written a plan
+        # yet, since signup always creates the User -> profile edge.
         query = f"""
         MATCH (e:Entrepreneur {{platform: $platform}})
         WHERE COALESCE(e.discoverable, true) = true
+          AND EXISTS {{ MATCH (:User)-[:HAS_PROFILE]->(e) }}
         OPTIONAL MATCH (e)-[:HAS_BP]->(bp:BusinessPlan {{platform: $platform}})
         WITH e, bp
         WITH e,

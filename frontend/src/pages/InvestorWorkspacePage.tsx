@@ -121,7 +121,7 @@ export function InvestorWorkspacePage() {
     : follows;
 
   return (
-    <div className="min-h-screen bg-bg-subtle thin-scroll">
+    <div className="min-h-screen bg-bg-canvas thin-scroll">
       <AppBar
         right={
           <span className="text-ink-faint hidden md:inline" style={{ fontSize: 11 }}>
@@ -131,9 +131,10 @@ export function InvestorWorkspacePage() {
         }
       />
 
-      {/* Editorial greeting strip */}
+      {/* Editorial greeting strip — chrome tone, so the content well below
+          reads as a separate plane rather than one continuous white sheet. */}
       <section
-        className="bg-bg border-b border-border"
+        className="bg-bg-subtle border-b border-border"
         style={{ paddingBlock: 28 }}
       >
         <div className="mx-auto" style={{ maxWidth: 1080, paddingInline: 32 }}>
@@ -169,8 +170,8 @@ export function InvestorWorkspacePage() {
         {investorId && <InvestorSearchBar investorId={investorId} />}
 
         {/* Tabs */}
-        <div className="bg-bg rounded-xl border border-border overflow-hidden mb-4">
-          <div className="flex items-center border-b">
+        <div className="bg-bg-elev rounded-xl border border-border shadow-sm overflow-hidden mb-4">
+          <div className="flex items-center border-b border-border">
             <TabBtn
               active={tab === 'entrepreneurs'}
               onClick={() => setTab('entrepreneurs')}
@@ -404,12 +405,12 @@ function FollowingTab({
     );
   }
   return (
-    <div className="bg-bg border border-border rounded-xl divide-y overflow-hidden">
+    <div className="bg-bg-elev border border-border shadow-sm rounded-xl divide-y divide-border overflow-hidden">
       {items.map((f) => (
         <button
           key={f.entrepreneur_id}
           onClick={() => onOpenEnt(f.entrepreneur_id)}
-          className="w-full px-4 py-3 flex items-center justify-between hover:bg-bg-subtle text-left"
+          className="w-full px-4 py-3 flex items-center justify-between hover:bg-bg-muted text-left transition-colors"
         >
           <div className="min-w-0">
             <div className="text-sm font-medium text-ink truncate">
@@ -430,7 +431,7 @@ function BPCard({ bp, onClick }: { bp: VisibleBP; onClick: () => void }) {
   return (
     <button
       onClick={onClick}
-      className="bg-bg rounded-xl shadow-sm border border-border hover:shadow-md hover:border-accent-muted transition-all p-4 text-left group"
+      className="bg-bg-elev rounded-xl shadow-sm border border-border hover:shadow-md hover:border-accent-muted transition-all p-4 text-left group"
     >
       <div className="flex items-start justify-between gap-3 mb-2">
         <div className="min-w-0 flex-1">
@@ -446,9 +447,7 @@ function BPCard({ bp, onClick }: { bp: VisibleBP; onClick: () => void }) {
       </div>
       <div className="flex items-center gap-2 text-[11px] text-ink-muted mt-2">
         <VisibilityBadge tier={bp.visibility} />
-        {bp.industry && (
-          <span className="bg-bg-muted px-2 py-0.5 rounded-full">{bp.industry}</span>
-        )}
+        {bp.industry && <span className="pill pill-neutral">{bp.industry}</span>}
         {bp.updated_at && (
           <span className="ml-auto flex items-center gap-1 text-ink-faint">
             <Clock className="w-3 h-3" />
@@ -460,16 +459,18 @@ function BPCard({ bp, onClick }: { bp: VisibleBP; onClick: () => void }) {
   );
 }
 
+// Visibility tiers use the shared .pill-* recipes so they carry the same
+// tinted hairline as every other chip and stay legible on any surface.
 function VisibilityBadge({ tier }: { tier: string }) {
   if (tier === 'public') {
     return (
-      <span className="inline-flex items-center gap-1 bg-viz-public-soft text-viz-public px-2 py-0.5 rounded-full">
+      <span className="pill pill-public">
         <Globe2 className="w-3 h-3" /> Public
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1 bg-viz-followship-soft text-viz-followship px-2 py-0.5 rounded-full">
+    <span className="pill pill-followship">
       <UsersRound className="w-3 h-3" /> Followship
     </span>
   );
@@ -486,12 +487,12 @@ function FollowStatusBadge({
     source === 'entrepreneur_invite' ? '· invited' : '· requested';
   const tone =
     status === 'active'
-      ? 'bg-success-soft text-success'
+      ? 'pill-success'
       : status === 'pending'
-        ? 'bg-warn-soft text-warn'
-        : 'bg-bg-muted text-ink-muted';
+        ? 'pill-warn'
+        : 'pill-neutral';
   return (
-    <span className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${tone}`}>
+    <span className={`pill ${tone}`}>
       {status} {sourceLabel}
     </span>
   );
@@ -506,11 +507,23 @@ function EmptyState({
   title: string;
   body: string;
 }) {
+  // Same editorial voice as the entrepreneur workspace's empty states —
+  // the one place a human register reads as warmth rather than decoration.
   return (
-    <div className="bg-bg border-2 border-dashed border-border rounded-xl p-10 text-center">
-      <div className="mx-auto mb-3 flex justify-center">{icon}</div>
-      <h3 className="text-base font-medium text-ink mb-1">{title}</h3>
-      <p className="text-sm text-ink-muted max-w-md mx-auto">{body}</p>
+    <div className="bg-bg-elev border border-dashed border-border-strong rounded-xl p-12 text-center">
+      <div className="mx-auto mb-4 flex justify-center opacity-70">{icon}</div>
+      <p
+        className="font-serif-italic text-ink-subtle"
+        style={{ fontSize: 20, margin: 0, marginBottom: 6 }}
+      >
+        {title}
+      </p>
+      <p
+        className="text-ink-faint mx-auto"
+        style={{ fontSize: 13, maxWidth: 420, lineHeight: 1.55 }}
+      >
+        {body}
+      </p>
     </div>
   );
 }

@@ -37,8 +37,11 @@ import {
 } from '../services/investorApi';
 import { UserMenu } from '../components/UserMenu';
 import { toast } from '../components/Toast';
+import { usePersonaAccent } from '../hooks';
 
 export function EntrepreneurPublicProfilePage() {
+  // Investor/admin-only route with no chat provider — same reason as above.
+  usePersonaAccent('forest');
   const { entrepreneurId } = useParams<{ entrepreneurId: string }>();
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -141,8 +144,8 @@ export function EntrepreneurPublicProfilePage() {
   }
 
   return (
-    <div className="min-h-screen bg-bg-subtle">
-      <header className="bg-bg border-b sticky top-0 z-10">
+    <div className="min-h-screen bg-bg-canvas">
+      <header className="bg-bg-subtle border-b border-border sticky top-0 z-10">
         <div className="max-w-5xl mx-auto px-6 py-3 flex items-center gap-3">
           <button
             onClick={() => navigate(-1)}
@@ -160,7 +163,7 @@ export function EntrepreneurPublicProfilePage() {
 
       <main className="max-w-5xl mx-auto px-6 py-8">
         {/* Profile header */}
-        <section className="bg-bg-elev rounded-2xl shadow-sm border p-6 mb-6">
+        <section className="bg-bg-elev rounded-2xl shadow-sm border border-border p-6 mb-6">
           <div className="flex items-start gap-4">
             <div className="w-16 h-16 rounded-full bg-accent-soft flex items-center justify-center shrink-0">
               <Building2 className="w-7 h-7 text-accent-text" />
@@ -168,10 +171,15 @@ export function EntrepreneurPublicProfilePage() {
             <div className="min-w-0 flex-1">
               <div className="flex items-start justify-between gap-3 flex-wrap">
                 <div className="min-w-0">
-                  <h1 className="text-2xl font-bold text-ink">
+                  {/* Serif for the person's name — same editorial register as
+                      the investor console greeting and the section headers. */}
+                  <h1
+                    className="hero-display text-ink"
+                    style={{ fontSize: 30, margin: 0 }}
+                  >
                     {profile.name}
                   </h1>
-                  <div className="text-sm text-ink-subtle mt-0.5">
+                  <div className="text-sm text-ink-subtle mt-1">
                     {profile.company && <span>{profile.company}</span>}
                     {profile.company && profile.industry && <span> · </span>}
                     {profile.industry && <span>{profile.industry}</span>}
@@ -208,7 +216,7 @@ export function EntrepreneurPublicProfilePage() {
             </span>
           </h2>
           {profile.bps.length === 0 ? (
-            <div className="bg-bg-elev border-2 border-dashed border-border rounded-xl p-10 text-center text-sm text-ink-subtle">
+            <div className="bg-bg-elev border border-dashed border-border-strong rounded-xl p-10 text-center text-sm text-ink-subtle">
               This entrepreneur hasn't shared any business plans yet.
             </div>
           ) : (
@@ -362,20 +370,20 @@ function VisibilityPill({
 }) {
   if (tier === 'public') {
     return (
-      <span className="inline-flex items-center gap-1 text-[10px] bg-viz-public-soft text-viz-public px-2 py-0.5 rounded-full shrink-0">
+      <span className="pill pill-public shrink-0">
         <Globe2 className="w-3 h-3" /> Public
       </span>
     );
   }
   if (tier === 'followship') {
     return (
-      <span className="inline-flex items-center gap-1 text-[10px] bg-viz-followship-soft text-viz-followship px-2 py-0.5 rounded-full shrink-0">
+      <span className="pill pill-followship shrink-0">
         <UsersRound className="w-3 h-3" /> Followship
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1 text-[10px] bg-bg-muted text-ink-subtle px-2 py-0.5 rounded-full shrink-0">
+    <span className="pill pill-neutral shrink-0">
       <Lock className="w-3 h-3" /> Private
     </span>
   );

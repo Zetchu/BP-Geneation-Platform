@@ -34,6 +34,7 @@ import { NotFoundPage } from './pages/NotFoundPage';
 import { ToastContainer } from './components/Toast';
 import { ConfirmDialogHost } from './components/ConfirmDialog';
 import { AuthProvider } from './contexts/AuthContext';
+import { usePersonaAccent } from './hooks';
 import { RouteGuard } from './components/RouteGuard';
 
 const queryClient = new QueryClient();
@@ -161,12 +162,9 @@ function InvestorCopilotKit({ children }: { children: React.ReactNode }) {
 
   // Persona theming: investor surfaces render with the forest accent.
   // Every accent-* token resolves to forest green while this is mounted.
-  useEffect(() => {
-    document.documentElement.dataset.accent = 'forest';
-    return () => {
-      delete document.documentElement.dataset.accent;
-    };
-  }, []);
+  // Shared with the chat-less investor routes (storage, public profile),
+  // which claim the same accent via the hook directly.
+  usePersonaAccent('forest');
 
   const headers: Record<string, string> = {
     'X-Actor-Type': 'investor',
