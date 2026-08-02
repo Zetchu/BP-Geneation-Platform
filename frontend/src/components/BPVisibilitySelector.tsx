@@ -137,7 +137,7 @@ export function BPVisibilitySelector({ bpId }: Props) {
       </button>
 
       {open && (
-        <div className="absolute right-0 mt-2 w-60 bg-bg-elev border border-border rounded-lg shadow-lg z-40 p-1.5">
+        <div className="absolute right-0 mt-2 w-60 bg-bg-overlay border border-border rounded-lg shadow-lg z-40 p-1.5">
           <div className="text-[11px] font-medium uppercase tracking-wide text-ink-subtle px-2 pt-1 pb-1.5">
             Who can see this BP
           </div>

@@ -36,6 +36,7 @@ import {
 } from '../services/investorApi';
 import { toast } from '../components/Toast';
 import { confirmDialog } from '../components/ConfirmDialog';
+import { usePersonaAccent } from '../hooks';
 
 const KIND_META: Record<
   StorageKind,
@@ -76,6 +77,9 @@ const KIND_META: Record<
 const ORDER: StorageKind[] = ['template', 'methodology', 'reference', 'artefact', 'unclassified'];
 
 export function InvestorStoragePage() {
+  // Investor-only route that mounts no chat provider, so it has to claim
+  // the persona accent itself (it rendered entrepreneur-indigo before).
+  usePersonaAccent('forest');
   const { investorId } = useParams<{ investorId: string }>();
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -199,7 +203,7 @@ export function InvestorStoragePage() {
   }
 
   return (
-    <div className="min-h-screen bg-bg-subtle thin-scroll">
+    <div className="min-h-screen bg-bg-canvas thin-scroll">
       <AppBar />
 
       <main className="mx-auto" style={{ maxWidth: 1080, paddingInline: 32, paddingBlock: 28 }}>
@@ -239,7 +243,7 @@ export function InvestorStoragePage() {
             setDragOver(false);
             if (e.dataTransfer.files?.length) handleUpload(e.dataTransfer.files);
           }}
-          className={`bg-bg border-2 border-dashed rounded-xl text-center transition-colors cursor-pointer ${
+          className={`bg-bg-elev border-2 border-dashed rounded-xl text-center transition-colors cursor-pointer ${
             dragOver ? 'border-accent bg-accent-soft' : 'border-border hover:border-border-strong'
           }`}
           style={{ padding: 24, marginBottom: 24 }}
@@ -279,7 +283,7 @@ export function InvestorStoragePage() {
             <Loader2 className="w-6 h-6 animate-spin text-ink-faint" />
           </div>
         ) : files.length === 0 ? (
-          <div className="bg-bg border border-dashed border-border rounded-xl text-center text-ink-faint" style={{ padding: 40 }}>
+          <div className="bg-bg-elev border border-dashed border-border-strong rounded-xl text-center text-ink-faint" style={{ padding: 40 }}>
             <FileBox className="w-8 h-8 mx-auto mb-3 text-ink-faint" />
             <div style={{ fontSize: 14 }}>No files yet — drop your first one above.</div>
           </div>
@@ -304,7 +308,7 @@ export function InvestorStoragePage() {
                   <p className="text-ink-faint m-0 mb-3" style={{ fontSize: 11.5 }}>
                     {meta.description}
                   </p>
-                  <div className="bg-bg border border-border rounded-xl divide-y overflow-hidden">
+                  <div className="bg-bg-elev border border-border shadow-sm rounded-xl divide-y divide-border overflow-hidden">
                     {items.map((f) => (
                       <FileRow
                         key={f.id}

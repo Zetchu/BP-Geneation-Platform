@@ -16,9 +16,11 @@ export default {
         // ── Neutrals ────────────────────────────────────────────
         bg: {
           DEFAULT: "var(--c-bg)",
+          canvas: "var(--c-bg-canvas)",
           subtle: "var(--c-bg-subtle)",
           muted: "var(--c-bg-muted)",
           elev: "var(--c-bg-elev)",
+          overlay: "var(--c-bg-overlay)",
         },
         border: {
           DEFAULT: "var(--c-border)",
@@ -116,11 +118,23 @@ export default {
         xl: "16px",
         "2xl": "20px",
       },
+      // Tailwind's bare `border` utility resolves to colors.gray.200
+      // (#e5e7eb — a COOL gray) regardless of the `border` entry in
+      // `colors` above. ~158 bare `border`/`border-r`/`border-b` classes in
+      // this codebase were therefore rendering cold lines. Invisible on
+      // white; obviously wrong on warm stone.
+      borderColor: { DEFAULT: "var(--c-border)" },
+      // Warm umber shadows (rgb 66 56 44), not pure black — neutral black
+      // on a cream ground reads as dirt. Every level is two-layer: a tight
+      // contact shadow plus a wide ambient one, so elevation actually
+      // registers. The previous scale bottomed out at 0.04 alpha on a white
+      // ground, i.e. invisible.
       boxShadow: {
-        xs: "0 1px 0 rgba(0,0,0,0.04)",
-        sm: "0 1px 2px rgba(0,0,0,0.04), 0 1px 1px rgba(0,0,0,0.02)",
-        md: "0 4px 12px -2px rgba(0,0,0,0.06), 0 2px 4px -1px rgba(0,0,0,0.04)",
-        lg: "0 12px 32px -8px rgba(0,0,0,0.10), 0 4px 12px -4px rgba(0,0,0,0.05)",
+        xs: "0 1px 1.5px rgb(66 56 44 / 0.05)",
+        sm: "0 1px 2px rgb(66 56 44 / 0.06), 0 3px 6px -2px rgb(66 56 44 / 0.05)",
+        md: "0 2px 3px rgb(66 56 44 / 0.06), 0 8px 20px -4px rgb(66 56 44 / 0.10)",
+        lg: "0 4px 6px -1px rgb(66 56 44 / 0.07), 0 18px 40px -10px rgb(66 56 44 / 0.16)",
+        xl: "0 8px 12px -2px rgb(66 56 44 / 0.08), 0 36px 72px -18px rgb(66 56 44 / 0.24)",
         glow: "0 0 0 4px color-mix(in oklch, var(--c-accent) 12%, transparent)",
       },
       letterSpacing: {

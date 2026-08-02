@@ -25,6 +25,8 @@ import {
   Copy,
   Clock,
   RefreshCw,
+  Sparkle,
+  Loader2,
 } from 'lucide-react';
 import { HITLActions } from '../components/HITLActions';
 import { DataRoomPanel } from '../components/DataRoomPanel';
@@ -599,7 +601,7 @@ export function WorkspacePage() {
   const activeTabData = businessPlan?.tabs?.find((t) => t.slug === activeTab);
 
   return (
-    <div className='h-screen bg-bg-subtle flex overflow-hidden'>
+    <div className='h-screen bg-bg-canvas flex overflow-hidden'>
       {/* Register HITL actions for CopilotKit (hooks only, no visual output) */}
       <HITLActions />
 
@@ -607,8 +609,8 @@ export function WorkspacePage() {
       <div className='flex-1 flex flex-col min-w-0'>
         {/* Slim Linear/Vercel-style chrome — breadcrumb + status + actions */}
         <header
-          className='bg-bg border-b border-border flex items-center'
-          style={{ height: 48, paddingInline: 16, gap: 12, flexShrink: 0 }}
+          className='bg-bg-subtle border-b border-border flex items-center'
+          style={{ height: 52, paddingInline: 16, gap: 10, flexShrink: 0 }}
         >
           <button
             onClick={goHome}
@@ -640,90 +642,22 @@ export function WorkspacePage() {
             )}
           </div>
 
-          {/* BP Selector and Status Indicators */}
-          <div className='flex items-center gap-2 ml-auto'>
-            {/* Investor Pack Export status — slim pill matching the chrome */}
-            {bpId && (
-              <ExportStatusBadge
-                bpId={bpId}
-                liveStatus={exportStatus}
-                onOpenFolder={handleOpenExportFolder}
-                refreshToken={exportRefreshToken}
-              />
-            )}
-
-            {/* WebSocket Connection Status — compact dot, no label by default */}
-            <span
-              title={wsConnected ? 'Real-time updates active' : 'Disconnected'}
-              className='inline-flex items-center justify-center'
-              style={{ width: 22, height: 22 }}
-            >
-              <span
-                className={`inline-block rounded-full ${
-                  wsConnected ? 'bg-success' : 'bg-danger'
-                } ${wsConnected ? '' : 'animate-pulse'}`}
-                style={{ width: 6, height: 6 }}
-                aria-hidden
-              />
-            </span>
-
-            {/* Agent Activity Indicator — slim pill */}
-            {agentActivity && (
-              <span
-                className='inline-flex items-center gap-1 rounded-sm border border-info/30 bg-info-soft text-info'
-                style={{
-                  height: 26,
-                  padding: '0 8px',
-                  fontSize: 11.5,
-                  fontWeight: 500,
-                }}
-                title={agentActivity}
-              >
-                <Activity className='w-3 h-3 animate-pulse-soft' />
-                <span
-                  className='truncate'
-                  style={{ maxWidth: 140 }}
-                >
-                  {agentActivity}
+          {/* Zone A cont. — plan switcher sits with the identity, not with
+              the actions: which plan you're in is location, not a command. */}
+          {entrepreneur?.business_plans &&
+            entrepreneur.business_plans.length > 0 && (
+              <>
+                <span className='text-ink-faint shrink-0' style={{ fontSize: 13 }}>
+                  /
                 </span>
-              </span>
-            )}
-
-            {/* Workflow Status — slim pill */}
-            {workflowStatus && workflowStatus !== 'completed' && (
-              <span
-                className='inline-flex items-center gap-1.5 rounded-sm border border-warn/30 bg-warn-soft text-warn'
-                style={{
-                  height: 26,
-                  padding: '0 8px',
-                  fontSize: 11.5,
-                  fontWeight: 500,
-                }}
-                title={`Workflow: ${workflowStatus}`}
-              >
-                <span
-                  className='inline-block rounded-full bg-warn animate-pulse-soft'
-                  style={{ width: 6, height: 6 }}
-                  aria-hidden
-                />
-                <span
-                  className='truncate'
-                  style={{ maxWidth: 140 }}
-                >
-                  {currentStep || workflowStatus}
-                </span>
-              </span>
-            )}
-
-            {entrepreneur?.business_plans &&
-              entrepreneur.business_plans.length > 0 && (
                 <select
                   value={bpId || ''}
                   onChange={(e) =>
                     e.target.value && handleSelectBP({ id: e.target.value })
                   }
-                  className='bg-bg border border-border-strong rounded-sm outline-none focus:border-accent focus:shadow-glow transition-all'
-                  style={{ height: 28, padding: '0 8px', fontSize: 12 }}
+                  title='Switch business plan'
+                  className='bg-transparent border border-transparent hover:bg-bg-muted hover:border-border rounded-md outline-none focus:border-accent focus:shadow-glow transition-all text-ink cursor-pointer max-w-[190px] truncate'
+                  style={{ height: 28, padding: '0 6px', fontSize: 13, fontWeight: 500 }}
                 >
                   <option value=''>Select Business Plan</option>
                   {entrepreneur.business_plans.map((bp) => (
@@ -735,7 +669,49 @@ export function WorkspacePage() {
                     </option>
                   ))}
                 </select>
-              )}
+              </>
+            )}
+
+          {/* Zones B–D — status (only when there IS status), then actions */}
+          <div className='flex items-center gap-2 ml-auto'>
+            {/* One status cluster, first match wins, silent when healthy.
+                Four permanent indicators (ws dot / agent activity / workflow
+                / export badge) previously occupied the header full-time just
+                to report "fine". Idle-but-exported state moved into the plan
+                menu, where "last pack · 3d" belongs as a fact rather than a
+                status. */}
+            {!wsConnected ? (
+              <span className='pill pill-danger' title='Real-time updates disconnected'>
+                <span className='inline-block rounded-full bg-danger animate-pulse' style={{ width: 5, height: 5 }} aria-hidden />
+                Offline
+              </span>
+            ) : exportStatus?.status === 'failed' ? (
+              <span className='pill pill-danger' title={exportStatus.error ?? 'Export failed'}>
+                Export failed
+              </span>
+            ) : packInProgress ? (
+              <span className='pill pill-info' title={exportStatus?.step ?? 'Generating investor pack'}>
+                <Loader2 className='w-3 h-3 animate-spin' />
+                <span className='truncate' style={{ maxWidth: 130 }}>
+                  {exportStatus?.step ?? 'Packing…'}
+                </span>
+              </span>
+            ) : agentActivity ? (
+              <span className='pill pill-info' title={agentActivity}>
+                <Activity className='w-3 h-3 animate-pulse-soft' />
+                <span className='truncate' style={{ maxWidth: 130 }}>
+                  {agentActivity}
+                </span>
+              </span>
+            ) : workflowStatus && workflowStatus !== 'completed' ? (
+              <span className='pill pill-warn' title={`Workflow: ${workflowStatus}`}>
+                <span className='inline-block rounded-full bg-warn animate-pulse-soft' style={{ width: 5, height: 5 }} aria-hidden />
+                <span className='truncate' style={{ maxWidth: 130 }}>
+                  {currentStep || workflowStatus}
+                </span>
+              </span>
+            ) : null}
+
             {bpId && businessPlan && <BPVisibilitySelector bpId={bpId} />}
             {/* Primary CTA — the Investor Pack was buried in the pencil
                   dropdown; it's the product's flagship output, so it gets a
@@ -785,7 +761,7 @@ export function WorkspacePage() {
                   <Pencil className='w-3.5 h-3.5' />
                 </button>
                 {showBPMenu && (
-                  <div className='absolute right-0 mt-2 w-64 bg-bg-elev border rounded-lg shadow-lg z-40 p-2'>
+                  <div className='absolute right-0 mt-2 w-64 bg-bg-overlay border border-border rounded-lg shadow-lg z-40 p-2'>
                     {renamingBP ? (
                       <div className='flex items-center gap-1 p-1'>
                         <input
@@ -833,8 +809,24 @@ export function WorkspacePage() {
                             entrepreneurId={entrepreneurId}
                           />
                         )}
-                        {/* Investor Pack moved to a primary header button */}
+                        {/* Investor Pack keeps its primary header button; the
+                            idle/stale "Pack · 3d" state is a fact rather than
+                            a status, so it lives here instead of permanently
+                            occupying the header. */}
                         <div className='my-1 border-t' />
+                        {bpId && (
+                          <div className='px-3 pt-1 pb-2'>
+                            <ExportStatusBadge
+                              bpId={bpId}
+                              liveStatus={exportStatus}
+                              onOpenFolder={(p) => {
+                                setShowBPMenu(false);
+                                handleOpenExportFolder(p);
+                              }}
+                              refreshToken={exportRefreshToken}
+                            />
+                          </div>
+                        )}
                         <button
                           onClick={() => {
                             setShowBPMenu(false);
@@ -862,6 +854,15 @@ export function WorkspacePage() {
                         >
                           <Copy className='w-4 h-4' /> Duplicate plan
                         </button>
+                        <button
+                          onClick={() => {
+                            setShowBPMenu(false);
+                            setShowNewBPForm(true);
+                          }}
+                          className='w-full flex items-center gap-2 px-3 py-2 text-sm text-left hover:bg-bg-subtle rounded'
+                        >
+                          <Plus className='w-4 h-4' /> New plan
+                        </button>
                         <div className='my-1 border-t' />
                         <button
                           onClick={handleDeleteBP}
@@ -875,30 +876,22 @@ export function WorkspacePage() {
                 )}
               </div>
             )}
+            {/* View control, not an action — no box, and parked against the
+                panel it toggles. "New Plan" used to live here as a second
+                filled CTA competing with Investor Pack; creating a plan while
+                editing a different one is the wrong context and the home page
+                already offers it. */}
             <button
               onClick={() => setChatCollapsed((v) => !v)}
-              className='inline-flex items-center justify-center bg-bg border border-border-strong hover:bg-bg-subtle text-ink-muted hover:text-ink rounded-sm transition-colors'
+              className='inline-flex items-center justify-center text-ink-faint hover:text-ink hover:bg-bg-muted rounded-md transition-colors'
               style={{ width: 28, height: 28 }}
               title={chatCollapsed ? 'Show chat' : 'Hide chat'}
             >
               {chatCollapsed ? (
-                <PanelRightOpen className='w-3.5 h-3.5' />
+                <PanelRightOpen className='w-4 h-4' />
               ) : (
-                <PanelRightClose className='w-3.5 h-3.5' />
+                <PanelRightClose className='w-4 h-4' />
               )}
-            </button>
-            <button
-              onClick={() => setShowNewBPForm(true)}
-              className='inline-flex items-center gap-1.5 rounded-sm bg-ink text-bg hover:opacity-90 transition-opacity'
-              style={{
-                height: 28,
-                padding: '0 10px',
-                fontSize: 12,
-                fontWeight: 500,
-              }}
-            >
-              <Plus className='w-3 h-3' />
-              New Plan
             </button>
             <UserMenu />
           </div>
@@ -1086,27 +1079,31 @@ export function WorkspacePage() {
           {businessPlan ? (
             <>
               {/* Tabs Sidebar */}
-              <div className='w-48 md:w-56 lg:w-64 bg-bg-elev border-r overflow-y-auto flex-shrink-0'>
+              <div className='w-48 md:w-56 lg:w-64 bg-bg-subtle border-r border-border overflow-y-auto flex-shrink-0'>
                 <div className='p-4'>
-                  <h2 className='text-sm font-semibold text-ink-subtle uppercase tracking-wider mb-3'>
+                  <h2 className='tracking-widest-em text-ink-faint mb-3' style={{ fontSize: 10, fontWeight: 600 }}>
                     Sections
                   </h2>
-                  <nav className='space-y-1'>
+                  <nav className='space-y-0.5'>
                     {businessPlan.tabs?.map((tab) => {
                       const Icon = iconMap[tab.icon || 'FileText'] || FileText;
-                      // Readiness status merged into the nav: the count pill
-                      // is tinted by section status (green solid / amber thin),
-                      // and empty sections show a hollow dot instead of a pill.
+                      // Count and readiness are two different facts, so they
+                      // get two channels. Previously they were conflated into
+                      // one glyph (a tinted count pill OR a hollow circle),
+                      // which meant "3 cards" and "thin" competed for the same
+                      // slot and neither was legible without a legend.
                       const section = readiness.data?.sections.find(
                         (s) => s.slug === tab.slug,
                       );
                       const status = section?.status;
-                      const pillClass =
+                      const dotClass =
                         status === 'solid'
-                          ? 'bg-success-soft text-success'
+                          ? 'bg-success'
                           : status === 'thin'
-                            ? 'bg-warn-soft text-warn'
-                            : 'bg-bg-muted text-ink-subtle';
+                            ? 'bg-warn'
+                            : status === 'missing'
+                              ? 'border border-border-strong'
+                              : 'bg-transparent';
                       const statusTitle =
                         status === 'solid'
                           ? 'Solid — investor-ready depth'
@@ -1115,52 +1112,74 @@ export function WorkspacePage() {
                             : status === 'missing'
                               ? 'Missing — not written yet'
                               : undefined;
+                      const active = activeTab === tab.slug;
                       return (
                         <button
                           key={tab.id}
                           onClick={() => setActiveTab(tab.slug)}
                           title={statusTitle}
-                          className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-left transition-colors ${
-                            activeTab === tab.slug
-                              ? 'bg-accent-soft text-accent-text'
+                          className={`relative w-full flex items-center gap-2.5 px-3 py-2 rounded-md text-left transition-colors ${
+                            active
+                              ? 'bg-accent-soft text-accent-text before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[2px] before:rounded-full before:bg-accent'
                               : 'hover:bg-bg-muted text-ink-muted'
                           }`}
                         >
-                          <Icon className='w-5 h-5' />
-                          <span className='text-sm font-medium'>
+                          <Icon className='w-4 h-4 shrink-0' />
+                          <span className='text-[13px] font-medium truncate'>
                             {tab.name}
                           </span>
-                          {tab.cards.length > 0 ? (
+                          <span className='ml-auto flex items-center gap-2 shrink-0'>
+                            {tab.cards.length > 0 && (
+                              <span
+                                className='font-mono tabular-nums text-ink-faint'
+                                style={{ fontSize: 11 }}
+                              >
+                                {tab.cards.length}
+                              </span>
+                            )}
                             <span
-                              className={`ml-auto text-xs px-2 py-0.5 rounded-full font-medium ${pillClass}`}
-                            >
-                              {tab.cards.length}
-                            </span>
-                          ) : (
-                            <span
-                              className='ml-auto h-2 w-2 rounded-full border border-border-strong'
-                              aria-label='Empty section'
+                              aria-hidden
+                              className={`h-1.5 w-1.5 rounded-full ${dotClass}`}
                             />
-                          )}
+                          </span>
                         </button>
                       );
                     })}
                   </nav>
 
-                  <h2 className='text-sm font-semibold text-ink-subtle uppercase tracking-wider mb-3 mt-6'>
+                  {/* The dot vocabulary has to be learnable without hovering
+                      every item to read a tooltip. */}
+                  {readiness.data && (
+                    <div
+                      className='flex items-center gap-3 text-ink-faint'
+                      style={{ fontSize: 10, paddingInline: 12, marginTop: 10 }}
+                    >
+                      <span className='inline-flex items-center gap-1'>
+                        <span className='h-1.5 w-1.5 rounded-full bg-success' /> solid
+                      </span>
+                      <span className='inline-flex items-center gap-1'>
+                        <span className='h-1.5 w-1.5 rounded-full bg-warn' /> thin
+                      </span>
+                      <span className='inline-flex items-center gap-1'>
+                        <span className='h-1.5 w-1.5 rounded-full border border-border-strong' /> missing
+                      </span>
+                    </div>
+                  )}
+
+                  <h2 className='tracking-widest-em text-ink-faint mb-3 mt-7' style={{ fontSize: 10, fontWeight: 600 }}>
                     Workspace
                   </h2>
                   <nav className='space-y-1'>
                     <button
                       onClick={() => setActiveTab('__data_room__')}
-                      className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-left transition-colors ${
+                      className={`relative w-full flex items-center gap-2.5 px-3 py-2 rounded-md text-left transition-colors ${
                         activeTab === '__data_room__'
-                          ? 'bg-accent-soft text-accent-text'
+                          ? 'bg-accent-soft text-accent-text before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[2px] before:rounded-full before:bg-accent'
                           : 'hover:bg-bg-muted text-ink-muted'
                       }`}
                     >
-                      <Briefcase className='w-5 h-5' />
-                      <span className='text-sm font-medium'>Data Room</span>
+                      <Briefcase className='w-4 h-4 shrink-0' />
+                      <span className='text-[13px] font-medium'>Data Room</span>
                     </button>
                   </nav>
                 </div>
@@ -1174,7 +1193,7 @@ export function WorkspacePage() {
                     deepLink={dataRoomLink}
                   />
                 ) : (
-                  <div className='max-w-6xl mx-auto p-6'>
+                  <div className='max-w-5xl mx-auto px-6 py-7'>
                     {entrepreneurId && bpId && (
                       <ReadinessPanel
                         data={readiness.data}
@@ -1182,12 +1201,35 @@ export function WorkspacePage() {
                         error={readiness.error}
                         onReload={readiness.reload}
                         onSelectSection={(slug) => setActiveTab(slug)}
-                        className='mb-6'
+                        className='mb-8'
                       />
                     )}
-                    <h2 className='text-2xl font-bold mb-6'>
-                      {activeTabData?.name || 'Select a section'}
-                    </h2>
+                    {/* The one editorial anchor on this screen. The serif is
+                        already a house pattern (home greeting, readiness
+                        score) — carrying it here ties the workspace to the
+                        brand instead of reading as generic admin chrome. */}
+                    <header className='mb-6'>
+                      <div
+                        className='tracking-widest-em text-ink-faint'
+                        style={{ fontSize: 10, marginBottom: 6 }}
+                      >
+                        {businessPlan?.title ?? 'Business plan'}
+                      </div>
+                      <h2
+                        className='hero-display text-ink'
+                        style={{ fontSize: 34, margin: 0 }}
+                      >
+                        {activeTabData?.name || 'Select a section'}
+                      </h2>
+                      <div className='flex items-center gap-2' style={{ marginTop: 10 }}>
+                        <span className='accent-bar' />
+                        <span className='text-ink-faint' style={{ fontSize: 11 }}>
+                          {activeTabData?.cards?.length
+                            ? `${activeTabData.cards.length} card${activeTabData.cards.length === 1 ? '' : 's'}`
+                            : 'Empty section'}
+                        </span>
+                      </div>
+                    </header>
 
                     {activeTabData?.cards && activeTabData.cards.length > 0 ? (
                       <div className='grid grid-cols-6 gap-6'>
@@ -1212,15 +1254,42 @@ export function WorkspacePage() {
                         })}
                       </div>
                     ) : (
-                      <div className='bg-bg-elev rounded-xl shadow-sm border p-12 text-center'>
-                        <FileText className='w-12 h-12 text-ink-faint mx-auto mb-4' />
-                        <h3 className='text-lg font-medium text-ink mb-2'>
-                          No content yet
-                        </h3>
-                        <p className='text-ink-subtle mb-4'>
-                          Use the AI assistant to generate content for this
-                          section.
+                      <div className='bg-bg-elev rounded-xl shadow-sm border border-border p-12 text-center'>
+                        <FileText className='w-10 h-10 text-ink-faint mx-auto mb-4' />
+                        <p
+                          className='font-serif-italic text-ink-subtle'
+                          style={{ fontSize: 22, margin: 0, marginBottom: 6 }}
+                        >
+                          Nothing here yet.
                         </p>
+                        <p
+                          className='text-ink-faint mx-auto'
+                          style={{ fontSize: 13, maxWidth: 380, marginBottom: 18 }}
+                        >
+                          Ask your co-author to draft{' '}
+                          {activeTabData?.name
+                            ? `“${activeTabData.name}”`
+                            : 'this section'}{' '}
+                          — it reads your Data Room first.
+                        </p>
+                        {/* The old empty state said "use the AI assistant" and
+                            then gave you no way to do it. */}
+                        <button
+                          onClick={() => {
+                            setChatCollapsed(false);
+                            requestAnimationFrame(() => {
+                              const input = document.querySelector<HTMLElement>(
+                                '.copilotKitInput textarea, .copilotKitInput input',
+                              );
+                              input?.focus();
+                            });
+                          }}
+                          className='inline-flex items-center gap-2 rounded-md bg-accent text-white hover:bg-accent-hover transition-colors'
+                          style={{ height: 34, padding: '0 14px', fontSize: 13, fontWeight: 500 }}
+                        >
+                          <Sparkle className='w-3.5 h-3.5' />
+                          Draft this section
+                        </button>
                       </div>
                     )}
                   </div>
@@ -1253,7 +1322,7 @@ export function WorkspacePage() {
 
       {/* CopilotKit Chat Sidebar */}
       <div
-        className={`h-screen flex flex-col bg-bg border-l border-border transition-all duration-200 ${
+        className={`h-screen flex flex-col bg-bg-subtle border-l border-border transition-all duration-200 ${
           chatCollapsed
             ? 'w-0 overflow-hidden border-l-0'
             : 'w-full md:w-[400px]'

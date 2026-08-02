@@ -56,7 +56,7 @@ export function UserMenu() {
 
       {open && (
         <div
-          className="absolute right-0 mt-2 w-64 bg-bg border border-border rounded-lg shadow-lg z-50 p-1"
+          className="absolute right-0 mt-2 w-64 bg-bg-overlay border border-border rounded-lg shadow-lg z-50 p-1"
           style={{ animation: 'fade-up 160ms ease-out both' }}
         >
           <div className="px-3 py-2 border-b border-border">

@@ -272,6 +272,38 @@ async def get_business_plan_structure(entrepreneur_id: str, bp_id: str):
     return bp_structure
 
 
+@router.get(
+    "/{entrepreneur_id}/business-plans/{bp_id}/readiness",
+    dependencies=[Depends(require_bp_owner)],
+)
+async def get_business_plan_readiness(entrepreneur_id: str, bp_id: str):
+    """Investor-readiness report for a business plan.
+
+    Returns an overall 0-100 score, per-section status (missing/thin/solid), a
+    'what's missing' checklist, and any financial inconsistencies. Powers the
+    readiness meter in the workspace so the entrepreneur always knows what to
+    work on next.
+    """
+    if not neo4j_agent.is_available():
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Neo4j database is not available",
+        )
+
+    bp_structure = await neo4j_agent.get_bp_structure(bp_id)
+    if not bp_structure:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Business plan not found",
+        )
+
+    from app.services.readiness_service import get_readiness_service
+
+    # Reuse the structure fetched for the 404 check — avoids re-reading every
+    # card's content a second time per request.
+    return await get_readiness_service().compute_readiness(bp_id, bp=bp_structure)
+
+
 @router.post("/{entrepreneur_id}/business-plans/{bp_id}/duplicate", dependencies=[Depends(require_bp_owner)])
 async def duplicate_business_plan(entrepreneur_id: str, bp_id: str):
     """Duplicate a business plan (tabs + cards only)."""

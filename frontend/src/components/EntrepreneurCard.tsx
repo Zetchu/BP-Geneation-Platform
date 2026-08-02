@@ -25,7 +25,7 @@ export function EntrepreneurCard({ ent, onClick }: Props) {
   return (
     <button
       onClick={onClick}
-      className="text-left bg-bg-elev border border-border rounded-xl p-4 hover:shadow-md hover:border-accent/40 transition-all group"
+      className="text-left bg-bg-elev border border-border rounded-xl p-4 shadow-sm hover:shadow-md hover:border-accent/40 transition-all group"
     >
       <div className="flex items-start justify-between gap-2 mb-2">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -57,11 +57,7 @@ export function EntrepreneurCard({ ent, onClick }: Props) {
       )}
 
       <div className="flex items-center gap-1.5 flex-wrap">
-        {ent.industry && (
-          <span className="text-[10px] bg-bg-muted text-ink-subtle px-2 py-0.5 rounded-full">
-            {ent.industry}
-          </span>
-        )}
+        {ent.industry && <span className="pill pill-neutral">{ent.industry}</span>}
         <span className="inline-flex items-center gap-1 text-[10px] text-ink-subtle">
           <Briefcase className="w-3 h-3" />
           {ent.bp_count} BP{ent.bp_count === 1 ? '' : 's'}
@@ -85,24 +81,20 @@ function FollowStatusPill({
 }) {
   if (status === 'active') {
     return (
-      <span className="inline-flex items-center gap-1 text-[10px] bg-success-soft text-success px-2 py-0.5 rounded-full font-medium ml-auto">
+      <span className="pill pill-success ml-auto">
         <CheckCircle2 className="w-3 h-3" /> Following
       </span>
     );
   }
   if (status === 'pending') {
     return (
-      <span className="inline-flex items-center gap-1 text-[10px] bg-warn-soft text-warn px-2 py-0.5 rounded-full font-medium ml-auto">
+      <span className="pill pill-warn ml-auto">
         <Clock className="w-3 h-3" /> Pending
       </span>
     );
   }
   if (status === 'denied') {
-    return (
-      <span className="inline-flex items-center gap-1 text-[10px] bg-bg-muted text-ink-subtle px-2 py-0.5 rounded-full ml-auto">
-        Denied
-      </span>
-    );
+    return <span className="pill pill-neutral ml-auto">Denied</span>;
   }
   return null;
 }

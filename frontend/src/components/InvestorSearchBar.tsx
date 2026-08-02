@@ -113,16 +113,16 @@ export function InvestorSearchBar({ investorId }: Props) {
   };
 
   return (
-    <div className="bg-white rounded-xl shadow-sm border p-4 mb-6">
+    <div className="bg-bg-elev rounded-xl shadow-sm border p-4 mb-6">
       <div className="flex items-center gap-2">
-        <Sparkles className="w-4 h-4 text-emerald-600" />
+        <Sparkles className="w-4 h-4 text-accent" />
         <input
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={onKey}
           placeholder='AI search — e.g., "B2B SaaS in MENA targeting fintech with seed-stage traction"'
-          className="flex-1 outline-none bg-transparent text-sm placeholder-gray-400"
+          className="flex-1 outline-none bg-transparent text-sm placeholder:text-ink-faint"
         />
         {query && !busy && (
           <button
@@ -130,7 +130,7 @@ export function InvestorSearchBar({ investorId }: Props) {
               setQuery('');
               setResult(null);
             }}
-            className="p-1 text-gray-400 hover:text-gray-700"
+            className="p-1 text-ink-faint hover:text-ink-muted"
             title="Clear"
           >
             <X className="w-4 h-4" />
@@ -142,7 +142,7 @@ export function InvestorSearchBar({ investorId }: Props) {
               setSaveName(query.trim().slice(0, 40));
               setSavingDialog(true);
             }}
-            className="p-1.5 text-emerald-700 hover:bg-emerald-50 rounded"
+            className="p-1.5 text-accent hover:bg-accent-soft rounded"
             title="Save this search"
           >
             <BookmarkPlus className="w-3.5 h-3.5" />
@@ -151,7 +151,7 @@ export function InvestorSearchBar({ investorId }: Props) {
         <button
           onClick={run}
           disabled={!query.trim() || busy}
-          className="inline-flex items-center gap-1 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white px-3 py-1.5 rounded text-xs font-medium"
+          className="inline-flex items-center gap-1 bg-accent hover:bg-accent-hover disabled:opacity-50 text-white px-3 py-1.5 rounded text-xs font-medium"
         >
           {busy ? (
             <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -164,15 +164,15 @@ export function InvestorSearchBar({ investorId }: Props) {
 
       {/* Save dialog */}
       {savingDialog && (
-        <div className="mt-3 p-3 border border-emerald-200 bg-emerald-50/40 rounded-lg flex items-center gap-2">
-          <span className="text-xs text-gray-700 shrink-0">Save as:</span>
+        <div className="mt-3 p-3 border border-accent-muted bg-accent-soft rounded-lg flex items-center gap-2">
+          <span className="text-xs text-ink-muted shrink-0">Save as:</span>
           <input
             type="text"
             value={saveName}
             onChange={(e) => setSaveName(e.target.value)}
             placeholder="A short name for this search"
             autoFocus
-            className="flex-1 px-2 py-1 border border-emerald-200 rounded text-xs bg-white outline-none focus:ring-1 focus:ring-emerald-400"
+            className="flex-1 px-2 py-1 border border-accent-muted rounded text-xs bg-bg-elev outline-none focus:ring-1 focus:ring-accent"
             onKeyDown={(e) => {
               if (e.key === 'Enter') saveCurrent();
               if (e.key === 'Escape') {
@@ -184,7 +184,7 @@ export function InvestorSearchBar({ investorId }: Props) {
           <button
             onClick={saveCurrent}
             disabled={!saveName.trim()}
-            className="text-xs bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white px-3 py-1 rounded font-medium"
+            className="text-xs bg-accent hover:bg-accent-hover disabled:opacity-50 text-white px-3 py-1 rounded font-medium"
           >
             Save
           </button>
@@ -193,7 +193,7 @@ export function InvestorSearchBar({ investorId }: Props) {
               setSavingDialog(false);
               setSaveName('');
             }}
-            className="text-xs text-gray-500 hover:text-gray-700"
+            className="text-xs text-ink-subtle hover:text-ink-muted"
           >
             Cancel
           </button>
@@ -203,15 +203,15 @@ export function InvestorSearchBar({ investorId }: Props) {
       {/* Saved searches chips */}
       {saved.length > 0 && (
         <div className="mt-3 flex flex-wrap gap-1.5">
-          <span className="text-[10px] uppercase tracking-wider text-gray-400 self-center mr-1">
+          <span className="text-[10px] uppercase tracking-wider text-ink-faint self-center mr-1">
             saved
           </span>
           {saved.map((s) => (
             <span
               key={s.id}
-              className="group inline-flex items-center gap-1 text-[11px] bg-gray-100 hover:bg-emerald-50 text-gray-700 px-2 py-0.5 rounded-full transition-colors"
+              className="group inline-flex items-center gap-1 text-[11px] bg-bg-muted hover:bg-accent-soft text-ink-muted px-2 py-0.5 rounded-full transition-colors"
             >
-              <Bookmark className="w-3 h-3 text-emerald-700" />
+              <Bookmark className="w-3 h-3 text-accent" />
               <button
                 onClick={() => {
                   setQuery(s.query);
@@ -224,7 +224,7 @@ export function InvestorSearchBar({ investorId }: Props) {
               </button>
               <button
                 onClick={() => removeSaved(s)}
-                className="opacity-0 group-hover:opacity-100 text-gray-400 hover:text-red-500"
+                className="opacity-0 group-hover:opacity-100 text-ink-faint hover:text-danger"
                 title="Remove"
               >
                 <Trash2 className="w-3 h-3" />
@@ -239,7 +239,7 @@ export function InvestorSearchBar({ investorId }: Props) {
           {/* Parsed filters chips */}
           {Object.keys(result.parsed.tag_filters || {}).length > 0 && (
             <div className="flex flex-wrap gap-1.5 mb-3">
-              <span className="text-[10px] uppercase tracking-wider text-gray-400 self-center mr-1">
+              <span className="text-[10px] uppercase tracking-wider text-ink-faint self-center mr-1">
                 filters
               </span>
               {Object.entries(result.parsed.tag_filters).flatMap(([ns, vals]) =>
@@ -257,17 +257,17 @@ export function InvestorSearchBar({ investorId }: Props) {
           )}
 
           {result.results.length === 0 ? (
-            <div className="text-sm text-gray-500 py-3 text-center">
+            <div className="text-sm text-ink-subtle py-3 text-center">
               No matches in your visible universe.
               {result.candidates_count === 0 && (
-                <div className="text-[11px] text-gray-400 mt-1">
+                <div className="text-[11px] text-ink-faint mt-1">
                   Tip: ask an entrepreneur to invite you, or visit a public BP.
                 </div>
               )}
             </div>
           ) : (
             <div className="space-y-2">
-              <div className="text-[11px] text-gray-500 mb-1">
+              <div className="text-[11px] text-ink-subtle mb-1">
                 {result.results.length} result
                 {result.results.length === 1 ? '' : 's'}
                 {' · '}
@@ -281,12 +281,12 @@ export function InvestorSearchBar({ investorId }: Props) {
                   onClick={() =>
                     navigate(`/investor/${investorId}/bp/${hit.bp_id}`)
                   }
-                  className="w-full text-left bg-gray-50 hover:bg-emerald-50 border border-gray-200 hover:border-emerald-200 rounded-lg p-3 transition-colors group"
+                  className="w-full text-left bg-bg-subtle hover:bg-accent-soft border border-border hover:border-accent-muted rounded-lg p-3 transition-colors group"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <h3 className="text-sm font-semibold text-gray-900 truncate group-hover:text-emerald-800">
+                        <h3 className="text-sm font-semibold text-ink truncate group-hover:text-accent">
                           {hit.title}
                         </h3>
                         {hit.rerank_score !== null &&
@@ -294,35 +294,35 @@ export function InvestorSearchBar({ investorId }: Props) {
                             <span
                               className={`text-[10px] px-1.5 py-0.5 rounded font-bold ${
                                 (hit.rerank_score ?? 0) >= 7
-                                  ? 'bg-emerald-100 text-emerald-700'
+                                  ? 'bg-accent-muted text-accent-text'
                                   : (hit.rerank_score ?? 0) >= 4
                                     ? 'bg-amber-100 text-amber-700'
-                                    : 'bg-gray-200 text-gray-500'
+                                    : 'bg-bg-muted text-ink-subtle'
                               }`}
                             >
                               FIT {hit.rerank_score}/10
                             </span>
                           )}
                       </div>
-                      <div className="text-[11px] text-gray-500 truncate mt-0.5">
+                      <div className="text-[11px] text-ink-subtle truncate mt-0.5">
                         {hit.entrepreneur_name}
                         {hit.company && <> · {hit.company}</>}
                         {hit.match_card_tab && (
                           <>
                             {' · matched in '}
-                            <span className="text-gray-700">
+                            <span className="text-ink-muted">
                               {hit.match_card_tab} / {hit.match_card_title}
                             </span>
                           </>
                         )}
                       </div>
                       {hit.rerank_rationale && (
-                        <p className="text-xs text-gray-600 mt-1.5 italic">
+                        <p className="text-xs text-ink-muted mt-1.5 italic">
                           {hit.rerank_rationale}
                         </p>
                       )}
                     </div>
-                    <ArrowRight className="w-4 h-4 text-gray-300 group-hover:text-emerald-700 shrink-0 mt-1 transition-colors" />
+                    <ArrowRight className="w-4 h-4 text-ink-faint group-hover:text-accent shrink-0 mt-1 transition-colors" />
                   </div>
                 </button>
               ))}
