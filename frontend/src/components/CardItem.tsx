@@ -1,13 +1,27 @@
 import { useState } from 'react';
-import { Pencil, Trash2, Check, X, Save, History, RotateCcw } from 'lucide-react';
+import {
+  Pencil,
+  Trash2,
+  Check,
+  X,
+  Save,
+  History,
+  RotateCcw,
+  Sparkle,
+  Undo2,
+} from 'lucide-react';
 import { MarkdownRenderer } from './MarkdownRenderer';
+import { CardDiffView } from './CardDiffView';
 import {
   updateCard,
   deleteCard,
   listCardVersions,
   restoreCardVersion,
+  acceptCardChange,
+  undoCardChange,
   type Card,
   type CardVersion,
+  type PendingChange,
 } from '../services/api';
 import { toast } from './Toast';
 import { confirmDialog } from './ConfirmDialog';
@@ -16,6 +30,10 @@ import { Dialog, DialogContent } from './ui/dialog';
 interface Props {
   card: Card;
   onChanged: () => void | Promise<void>;
+  /** Set when the agent just changed this card and it awaits accept/undo. */
+  pending?: PendingChange;
+  /** Called after an accept/undo so the parent can refresh both BP + review. */
+  onReviewed?: () => void | Promise<void>;
 }
 
 /** Agent-written cards usually open with a heading that restates the card
@@ -39,11 +57,12 @@ export function stripDupeHeading(title: string, md: string): string {
   return dupe ? md.slice(m[0].length) : md;
 }
 
-export function CardItem({ card, onChanged }: Props) {
+export function CardItem({ card, onChanged, pending, onReviewed }: Props) {
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(card.title);
   const [content, setContent] = useState(card.content_md);
   const [saving, setSaving] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [versions, setVersions] = useState<CardVersion[]>([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
@@ -82,6 +101,45 @@ export function CardItem({ card, onChanged }: Props) {
     } catch (e) {
       console.error(e);
       toast.error('Could not restore version');
+    }
+  };
+
+  const acceptChange = async () => {
+    setReviewing(true);
+    try {
+      await acceptCardChange(card.id);
+      await onReviewed?.();
+      toast.success('Change accepted');
+    } catch (e) {
+      console.error(e);
+      toast.error('Could not accept the change');
+    } finally {
+      setReviewing(false);
+    }
+  };
+
+  const undoChange = async () => {
+    // Undoing a created card deletes it outright, so that one gets a
+    // confirmation; restoring previous content is cheap and reversible.
+    if (pending?.kind === 'create') {
+      const ok = await confirmDialog({
+        title: `Undo "${card.title}"?`,
+        description: 'The agent created this card. Undoing removes it entirely.',
+        destructive: true,
+        confirmLabel: 'Undo',
+      });
+      if (!ok) return;
+    }
+    setReviewing(true);
+    try {
+      const r = await undoCardChange(card.id);
+      await onReviewed?.();
+      toast.success(r.action === 'deleted' ? 'Card removed' : 'Change undone');
+    } catch (e) {
+      console.error(e);
+      toast.error('Could not undo the change');
+    } finally {
+      setReviewing(false);
     }
   };
 
@@ -162,13 +220,23 @@ export function CardItem({ card, onChanged }: Props) {
 
   return (
     <>
-      <div className="group bg-bg-elev rounded-xl shadow-sm border border-border p-6 relative transition-shadow hover:shadow-md">
+      <div
+        className={`group bg-bg-elev rounded-xl shadow-sm border p-6 relative transition-shadow hover:shadow-md ${
+          pending ? 'border-accent/50 shadow-glow' : 'border-border'
+        }`}
+      >
         <div className="flex items-start justify-between gap-3 mb-4 pb-2 border-b border-border">
           {/* The card title is metadata, not a heading — the markdown owns
               the document hierarchy. As a peer-sized h3 it collided with
               markdown h3s and duplicated the leading h1. */}
-          <h3 className="tracking-widest-em text-[10px] font-semibold text-ink-faint flex-1 pt-1">
+          <h3 className="tracking-widest-em text-[10px] font-semibold text-ink-faint flex-1 pt-1 flex items-center gap-2">
             {card.title}
+            {pending && (
+              <span className="pill pill-accent" style={{ letterSpacing: 0 }}>
+                <Sparkle className="w-2.5 h-2.5" />
+                {pending.kind === 'create' ? 'new' : 'edited'} by agent
+              </span>
+            )}
           </h3>
           {/* Quiet but present: opacity-0 until hover made these invisible
               in screenshots and unreachable on touch. */}
@@ -196,10 +264,40 @@ export function CardItem({ card, onChanged }: Props) {
             </button>
           </div>
         </div>
-        <MarkdownRenderer
-          content={stripDupeHeading(card.title, card.content_md)}
-          className={`max-w-none ${card.layout === 'full' || !card.layout ? 'markdown-measure' : ''}`}
-        />
+        {pending ? (
+          <>
+            <CardDiffView
+              baseline={pending.baseline_content}
+              current={pending.content_md}
+            />
+            <div className="flex items-center gap-2 mt-3">
+              <button
+                onClick={acceptChange}
+                disabled={reviewing}
+                className="inline-flex items-center gap-1.5 rounded-md bg-accent text-white hover:bg-accent-hover disabled:opacity-50 transition-colors"
+                style={{ height: 30, padding: '0 12px', fontSize: 12.5, fontWeight: 500 }}
+              >
+                <Check className="w-3.5 h-3.5" /> Accept
+              </button>
+              <button
+                onClick={undoChange}
+                disabled={reviewing}
+                className="inline-flex items-center gap-1.5 rounded-md bg-bg border border-border-strong text-ink hover:bg-bg-muted disabled:opacity-50 transition-colors"
+                style={{ height: 30, padding: '0 12px', fontSize: 12.5, fontWeight: 500 }}
+              >
+                <Undo2 className="w-3.5 h-3.5" /> Undo
+              </button>
+              <span className="text-ink-faint ml-1" style={{ fontSize: 11 }}>
+                Accepting keeps the change — it's already saved.
+              </span>
+            </div>
+          </>
+        ) : (
+          <MarkdownRenderer
+            content={stripDupeHeading(card.title, card.content_md)}
+            className={`max-w-none ${card.layout === 'full' || !card.layout ? 'markdown-measure' : ''}`}
+          />
+        )}
       </div>
 
       <Dialog

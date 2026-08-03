@@ -57,6 +57,24 @@ export interface Card {
   content_md: string;
   order_index: number;
   layout?: 'full' | 'half' | 'third';
+  /** Set to 'unreviewed' while an agent change awaits accept/undo. */
+  review_state?: 'unreviewed' | null;
+  review_kind?: 'create' | 'update' | null;
+}
+
+/** A card the agent changed that hasn't been accepted or undone yet. */
+export interface PendingChange {
+  card_id: string;
+  title: string;
+  content_md: string;
+  kind: 'create' | 'update';
+  agent_name: string | null;
+  changed_at: string | null;
+  tab_slug: string;
+  tab_name: string;
+  /** Pre-change content; null when the agent created the card. */
+  baseline_content: string | null;
+  baseline_title: string | null;
 }
 
 export interface Conversation {
@@ -264,6 +282,49 @@ export async function getBusinessPlanReadiness(
     `/entrepreneurs/${entrepreneurId}/business-plans/${bpId}/readiness`
   );
   return response.data;
+}
+
+// ─── Agent-change review ───────────────────────────────────────────
+
+export async function getPendingChanges(
+  entrepreneurId: string,
+  bpId: string
+): Promise<PendingChange[]> {
+  const r = await api.get(
+    `/entrepreneurs/${entrepreneurId}/business-plans/${bpId}/pending-changes`
+  );
+  return r.data.changes ?? [];
+}
+
+export async function acceptCardChange(cardId: string): Promise<void> {
+  await api.post(`/entrepreneurs/cards/${cardId}/review/accept`);
+}
+
+export async function undoCardChange(
+  cardId: string
+): Promise<{ action: 'restored' | 'deleted' | 'noop' }> {
+  const r = await api.post(`/entrepreneurs/cards/${cardId}/review/undo`);
+  return r.data;
+}
+
+export async function acceptAllChanges(
+  entrepreneurId: string,
+  bpId: string
+): Promise<number> {
+  const r = await api.post(
+    `/entrepreneurs/${entrepreneurId}/business-plans/${bpId}/review/accept-all`
+  );
+  return r.data.count ?? 0;
+}
+
+export async function undoAllChanges(
+  entrepreneurId: string,
+  bpId: string
+): Promise<number> {
+  const r = await api.post(
+    `/entrepreneurs/${entrepreneurId}/business-plans/${bpId}/review/undo-all`
+  );
+  return r.data.count ?? 0;
 }
 
 export async function addCard(

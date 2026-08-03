@@ -252,6 +252,74 @@ async def create_business_plan(entrepreneur_id: str, data: BusinessPlanCreate):
     return result.data
 
 
+# ─── Agent-change review ──────────────────────────────────────────────
+# Agent writes commit immediately (the agent reads cards back mid-turn), so
+# review is "apply, then accept or undo" rather than staged approval. See
+# app/services/card_review_service.py.
+
+
+@router.get(
+    "/{entrepreneur_id}/business-plans/{bp_id}/pending-changes",
+    dependencies=[Depends(require_bp_owner)],
+)
+async def list_pending_changes(entrepreneur_id: str, bp_id: str):
+    """Cards the agent touched that the user hasn't accepted or undone yet,
+    each with the pre-change content so the UI can render a diff."""
+    from app.services.card_review_service import get_card_review_service
+
+    changes = await get_card_review_service().list_pending(bp_id)
+    return {"count": len(changes), "changes": changes}
+
+
+@router.post(
+    "/cards/{card_id}/review/accept", dependencies=[Depends(require_card_owner)]
+)
+async def accept_card_change(card_id: str):
+    """Keep the agent's change and clear the review flag."""
+    from app.services.card_review_service import get_card_review_service
+
+    ok = await get_card_review_service().accept(card_id)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Card not found")
+    return {"status": "accepted", "card_id": card_id}
+
+
+@router.post(
+    "/cards/{card_id}/review/undo", dependencies=[Depends(require_card_owner)]
+)
+async def undo_card_change(card_id: str):
+    """Revert the agent's change — restores the snapshot, or deletes the card
+    when the agent created it."""
+    from app.services.card_review_service import get_card_review_service
+
+    result = await get_card_review_service().undo(card_id)
+    if result.get("action") == "noop" and not result.get("bp_id"):
+        raise HTTPException(status_code=404, detail="Card not found")
+    return {"status": "undone", "card_id": card_id, **result}
+
+
+@router.post(
+    "/{entrepreneur_id}/business-plans/{bp_id}/review/accept-all",
+    dependencies=[Depends(require_bp_owner)],
+)
+async def accept_all_changes(entrepreneur_id: str, bp_id: str):
+    from app.services.card_review_service import get_card_review_service
+
+    n = await get_card_review_service().accept_all(bp_id)
+    return {"status": "accepted", "count": n}
+
+
+@router.post(
+    "/{entrepreneur_id}/business-plans/{bp_id}/review/undo-all",
+    dependencies=[Depends(require_bp_owner)],
+)
+async def undo_all_changes(entrepreneur_id: str, bp_id: str):
+    from app.services.card_review_service import get_card_review_service
+
+    n = await get_card_review_service().undo_all(bp_id)
+    return {"status": "undone", "count": n}
+
+
 @router.get("/{entrepreneur_id}/business-plans/{bp_id}", dependencies=[Depends(require_bp_owner)])
 async def get_business_plan_structure(entrepreneur_id: str, bp_id: str):
     """Get the full structure of a business plan."""

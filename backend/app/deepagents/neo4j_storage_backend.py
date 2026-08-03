@@ -404,11 +404,20 @@ class Neo4jStorageBackend(BackendProtocol):
                 )
 
             # Create the card via Neo4j
-            await self._neo4j_add_card(tab_slug, card_title, actual_content, layout=layout)
+            new_card_id = await self._neo4j_add_card(
+                tab_slug, card_title, actual_content, layout=layout
+            )
+            # Flag for review. A created card has no baseline, so the whole
+            # body renders as added and Undo removes the card entirely.
+            from app.services.card_review_service import get_card_review_service
+
+            await get_card_review_service().flag_created(new_card_id)
+
             self._invalidate_cache()
             self._cards_written_this_turn += 1
             await self._publish_change("card", file_path, "create", {
                 "bp_id": self.bp_id, "tab_slug": tab_slug, "title": card_title,
+                "review": "unreviewed",
             })
             return WriteResult(path=file_path)
 
@@ -471,11 +480,19 @@ class Neo4jStorageBackend(BackendProtocol):
                 occurrences = content.count(old_string)
                 new_content = content.replace(old_string, new_string)
 
+            # Snapshot BEFORE the write so the change stays reversible, and
+            # flag the card for human review. Deliberately best-effort: review
+            # bookkeeping must never block the agent from doing its job.
+            from app.services.card_review_service import get_card_review_service
+
+            await get_card_review_service().snapshot_and_flag_update(card["id"])
+
             # Update in Neo4j
             await self._neo4j_update_card(card["id"], new_content)
             self._invalidate_cache()
             await self._publish_change("card", card["id"], "update", {
                 "bp_id": self.bp_id, "tab_slug": tab_slug, "title": card_title,
+                "review": "unreviewed",
             })
             return EditResult(path=file_path, occurrences=occurrences)
 
@@ -569,8 +586,8 @@ class Neo4jStorageBackend(BackendProtocol):
     # -- Neo4j helpers -------------------------------------------------------
 
     async def _neo4j_add_card(self, tab_slug: str, title: str, content: str,
-                              layout: str = "full") -> None:
-        """Add a new card to a tab in Neo4j."""
+                              layout: str = "full") -> str:
+        """Add a new card to a tab in Neo4j. Returns the new card's id."""
         import uuid
 
         # Get card count for order_index
@@ -613,6 +630,7 @@ class Neo4jStorageBackend(BackendProtocol):
             "layout": layout,
             "order_index": order_index,
         })
+        return card_id
 
     async def _neo4j_update_card(self, card_id: str, content: str) -> None:
         """Update a card's content_md in Neo4j."""

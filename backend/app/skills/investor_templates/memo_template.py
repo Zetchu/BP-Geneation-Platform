@@ -16,6 +16,8 @@ from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.shared import Pt, RGBColor
 
+from app.skills.investor_templates.card_resolver import build_index, resolve
+
 
 # Tab/card pull priorities. We try matches in order; first non-empty wins.
 SECTION_SOURCES: Dict[str, List[tuple[str, str]]] = {
@@ -105,11 +107,11 @@ def render_memo(bp: Dict[str, Any], investor: Optional[Dict[str, Any]] = None) -
     doc.add_paragraph()
 
     # Build a quick lookup of card content
-    cards_by_loc = _flatten_cards(bp)
+    card_index = build_index(bp)
 
     for section, sources in SECTION_SOURCES.items():
         doc.add_heading(section, level=2)
-        content = _first_match(cards_by_loc, sources)
+        content = resolve(card_index, sources)
         if content:
             for paragraph in _split_paragraphs(content):
                 p = doc.add_paragraph(paragraph)
@@ -139,28 +141,9 @@ def render_memo(bp: Dict[str, Any], investor: Optional[Dict[str, Any]] = None) -
 # ─── helpers ────────────────────────────────────────────────────────────
 
 
-def _flatten_cards(bp: Dict[str, Any]) -> Dict[tuple[str, str], str]:
-    """Build a {(tab_name, card_title): content_md} map. Case-insensitive."""
-    out: Dict[tuple[str, str], str] = {}
-    for tab in bp.get("tabs", []):
-        tab_name = (tab.get("name") or "").strip()
-        for card in tab.get("cards", []):
-            title = (card.get("title") or "").strip()
-            content = (card.get("content_md") or "").strip()
-            if not content:
-                continue
-            out[(tab_name.lower(), title.lower())] = content
-    return out
-
-
-def _first_match(
-    cards: Dict[tuple[str, str], str], sources: List[tuple[str, str]]
-) -> Optional[str]:
-    for tab, card in sources:
-        v = cards.get((tab.lower(), card.lower()))
-        if v:
-            return v
-    return None
+# Card lookup lives in card_resolver — exact (tab, card) matching left most
+# of this memo empty because the agent doesn't write the card titles these
+# source lists were written against. See that module for the cascade.
 
 
 def _split_paragraphs(text: str) -> List[str]:

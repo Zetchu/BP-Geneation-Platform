@@ -54,6 +54,10 @@ import {
   updateConversationTitle,
   generateInvestorPack,
   getExportJob,
+  getPendingChanges,
+  acceptAllChanges,
+  undoAllChanges,
+  PendingChange,
   Entrepreneur,
   BusinessPlan,
   Conversation,
@@ -109,6 +113,10 @@ export function WorkspacePage() {
   const [activeTab, setActiveTab] = useState<string>('executive-summary');
   // Bumped on every BP content refresh so the readiness panel re-scores.
   const [bpVersion, setBpVersion] = useState(0);
+  // Cards the agent touched that still await accept/undo, keyed by card id
+  // at render time.
+  const [pendingChanges, setPendingChanges] = useState<PendingChange[]>([]);
+  const [bulkReviewing, setBulkReviewing] = useState(false);
   // One readiness fetch feeds both the sidebar status pills and the strip.
   const readiness = useReadiness(entrepreneurId, bpId, bpVersion);
   const [loading, setLoading] = useState(true);
@@ -195,6 +203,18 @@ export function WorkspacePage() {
       setBpVersion((v) => v + 1);
     } catch (error) {
       console.error('Failed to refresh BP:', error);
+    }
+    // Agent writes land as "unreviewed" — pull the diffs alongside the
+    // content so a change never renders without its review affordance.
+    void refreshPendingInternal();
+  };
+
+  const refreshPendingInternal = async () => {
+    if (!entrepreneurId || !bpId) return;
+    try {
+      setPendingChanges(await getPendingChanges(entrepreneurId, bpId));
+    } catch (error) {
+      console.error('Failed to load pending changes:', error);
     }
   };
 
@@ -340,9 +360,15 @@ export function WorkspacePage() {
         setEntrepreneur(entrepreneurData);
 
         if (bpId) {
-          const bpData = await getBusinessPlanStructure(entrepreneurId, bpId);
+          const [bpData, pending] = await Promise.all([
+            getBusinessPlanStructure(entrepreneurId, bpId),
+            // Changes survive a reload — an agent edit left unreviewed
+            // yesterday must still show its diff today.
+            getPendingChanges(entrepreneurId, bpId).catch(() => []),
+          ]);
           if (!alive) return;
           setBusinessPlan(bpData);
+          setPendingChanges(pending);
         } else if (
           entrepreneurData.business_plans &&
           entrepreneurData.business_plans.length > 0
@@ -365,6 +391,44 @@ export function WorkspacePage() {
       alive = false;
     };
   }, [entrepreneurId, bpId, navigate]);
+
+  const handleAcceptAll = async () => {
+    if (!entrepreneurId || !bpId) return;
+    setBulkReviewing(true);
+    try {
+      const n = await acceptAllChanges(entrepreneurId, bpId);
+      await refreshBPInternal();
+      toast.success(`Accepted ${n} change${n === 1 ? '' : 's'}`);
+    } catch (error) {
+      console.error('Accept all failed:', error);
+      toast.error('Could not accept the changes');
+    } finally {
+      setBulkReviewing(false);
+    }
+  };
+
+  const handleUndoAll = async () => {
+    if (!entrepreneurId || !bpId) return;
+    const ok = await confirmDialog({
+      title: `Undo all ${pendingChanges.length} change${pendingChanges.length === 1 ? '' : 's'}?`,
+      description:
+        'Edited cards revert to their previous content. Cards the agent created are removed.',
+      destructive: true,
+      confirmLabel: 'Undo all',
+    });
+    if (!ok) return;
+    setBulkReviewing(true);
+    try {
+      const n = await undoAllChanges(entrepreneurId, bpId);
+      await refreshBPInternal();
+      toast.success(`Undid ${n} change${n === 1 ? '' : 's'}`);
+    } catch (error) {
+      console.error('Undo all failed:', error);
+      toast.error('Could not undo the changes');
+    } finally {
+      setBulkReviewing(false);
+    }
+  };
 
   const handleCreateBP = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -599,6 +663,16 @@ export function WorkspacePage() {
   }
 
   const activeTabData = businessPlan?.tabs?.find((t) => t.slug === activeTab);
+
+  // Unreviewed agent changes per section, so the sidebar can flag where the
+  // work landed — the agent often edits a section you aren't looking at.
+  const tabChangeCounts = pendingChanges.reduce<Record<string, number>>(
+    (acc, c) => {
+      acc[c.tab_slug] = (acc[c.tab_slug] ?? 0) + 1;
+      return acc;
+    },
+    {},
+  );
 
   return (
     <div className='h-screen bg-bg-canvas flex overflow-hidden'>
@@ -1129,6 +1203,26 @@ export function WorkspacePage() {
                             {tab.name}
                           </span>
                           <span className='ml-auto flex items-center gap-2 shrink-0'>
+                            {/* Unreviewed agent changes in this section. Sits
+                                before the card count so the eye lands on the
+                                thing that needs a decision first. */}
+                            {tabChangeCounts[tab.slug] > 0 && (
+                              <span
+                                className='inline-flex items-center justify-center rounded-full bg-accent text-white font-mono tabular-nums'
+                                style={{
+                                  minWidth: 15,
+                                  height: 15,
+                                  paddingInline: 4,
+                                  fontSize: 9.5,
+                                  fontWeight: 600,
+                                }}
+                                title={`${tabChangeCounts[tab.slug]} unreviewed change${
+                                  tabChangeCounts[tab.slug] === 1 ? '' : 's'
+                                }`}
+                              >
+                                {tabChangeCounts[tab.slug]}
+                              </span>
+                            )}
                             {tab.cards.length > 0 && (
                               <span
                                 className='font-mono tabular-nums text-ink-faint'
@@ -1231,6 +1325,57 @@ export function WorkspacePage() {
                       </div>
                     </header>
 
+                    {/* Turn-level review bar. Individual cards each carry
+                        their own Accept/Undo; this is for the common case
+                        where one prompt touched several cards at once.
+                        Sticky, because the changes it governs can run well
+                        past a screen — having to scroll back up to accept
+                        what you just read is the wrong way round. */}
+                    {pendingChanges.length > 0 && (
+                      <div
+                        className='sticky z-20 flex items-center gap-3 rounded-lg border border-accent/40 bg-accent-soft mb-5 shadow-md'
+                        style={{ padding: '10px 14px', top: 8 }}
+                      >
+                        <Sparkle className='w-4 h-4 text-accent shrink-0' />
+                        <span className='text-ink' style={{ fontSize: 13 }}>
+                          <b>
+                            {pendingChanges.length} change
+                            {pendingChanges.length === 1 ? '' : 's'}
+                          </b>{' '}
+                          from your co-author
+                          {pendingChanges.length > 1 && (
+                            <span className='text-ink-muted'>
+                              {' '}
+                              across{' '}
+                              {new Set(pendingChanges.map((c) => c.tab_name)).size}{' '}
+                              section
+                              {new Set(pendingChanges.map((c) => c.tab_name)).size === 1
+                                ? ''
+                                : 's'}
+                            </span>
+                          )}
+                        </span>
+                        <div className='flex items-center gap-2 ml-auto shrink-0'>
+                          <button
+                            onClick={handleUndoAll}
+                            disabled={bulkReviewing}
+                            className='inline-flex items-center gap-1.5 rounded-md bg-bg border border-border-strong text-ink hover:bg-bg-muted disabled:opacity-50 transition-colors'
+                            style={{ height: 28, padding: '0 10px', fontSize: 12, fontWeight: 500 }}
+                          >
+                            Undo all
+                          </button>
+                          <button
+                            onClick={handleAcceptAll}
+                            disabled={bulkReviewing}
+                            className='inline-flex items-center gap-1.5 rounded-md bg-accent text-white hover:bg-accent-hover disabled:opacity-50 transition-colors'
+                            style={{ height: 28, padding: '0 10px', fontSize: 12, fontWeight: 500 }}
+                          >
+                            <Check className='w-3.5 h-3.5' /> Accept all
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
                     {activeTabData?.cards && activeTabData.cards.length > 0 ? (
                       <div className='grid grid-cols-6 gap-6'>
                         {activeTabData.cards.map((card) => {
@@ -1240,14 +1385,22 @@ export function WorkspacePage() {
                               : card.layout === 'half'
                                 ? 'col-span-6 md:col-span-3'
                                 : 'col-span-6';
+                          const pending = pendingChanges.find(
+                            (c) => c.card_id === card.id,
+                          );
                           return (
                             <div
                               key={card.id}
-                              className={colSpan}
+                              // A card under review always spans full width —
+                              // a side-by-side diff in a third-width column
+                              // is unreadable.
+                              className={pending ? 'col-span-6' : colSpan}
                             >
                               <CardItem
                                 card={card}
                                 onChanged={refreshBP}
+                                pending={pending}
+                                onReviewed={refreshBP}
                               />
                             </div>
                           );

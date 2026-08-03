@@ -274,6 +274,34 @@ body {
   gap: 0.5rem;
 }
 
+/* Inline vs block code is decided HERE, by position, because it cannot be
+   decided in JS: react-markdown v9 has no `inline` prop, and rehype-highlight
+   only sets a className when the fence names a language — so a bare ``` fence
+   and true inline code are indistinguishable to the component. Descendant
+   selectors don't care. */
+.markdown-renderer code {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  background: var(--c-bg-muted);
+  color: var(--c-text);
+  border-radius: 4px;
+  padding: 0.1em 0.4em;
+}
+/* Inside a fence the <pre> owns the surface, so the chip must fully reset —
+   otherwise every line of an ASCII diagram renders as a light chip on the
+   dark block. */
+.markdown-renderer pre > code {
+  display: block;
+  background: none;
+  color: #e7e5e4;
+  padding: 1rem;
+  border-radius: 0;
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  /* Diagrams and wide tables scroll rather than wrapping mid-row. */
+  white-space: pre;
+}
+
 /* ─── CopilotKit overrides ─────────────────────────────────────────
    Theme the chat onto the design tokens so it reads as part of the app,
    not a bolted-on widget. CopilotKit reads these CSS custom properties
@@ -319,6 +347,27 @@ body {
 }
 .copilotKitMessage p.copilotKitMarkdownElement {
   font-size: 13.5px !important;
+}
+
+/* CopilotKit ships `.copilotKitCodeBlock { width: 100%; background: rgb(9 9 11) }`
+   with no overflow handling. In a 400px chat rail a wide markdown table has
+   nowhere to scroll, so it wraps at every `|` and renders one cell per line.
+   Give it a horizontal scroll and the same warm ink as the card blocks. */
+.copilotKitCodeBlock {
+  background-color: #1a1714 !important;
+  border: 1px solid #2a2521 !important;
+  overflow-x: auto !important;
+}
+.copilotKitCodeBlock pre,
+.copilotKitCodeBlock code {
+  white-space: pre !important;
+  overflow-x: auto !important;
+  word-break: normal !important;
+}
+.copilotKitInlineCode {
+  background-color: var(--c-bg-muted) !important;
+  border-color: var(--c-border) !important;
+  font-size: 12.5px !important;
 }
 
 /* Agent process notes ("Working on `ls`…") are emitted by the backend as
