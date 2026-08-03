@@ -107,6 +107,31 @@ class TransformService:
             size=len(content),
             title=f"{template['label']} — {bp_title}",
         )
+
+        # Mirror into investor storage so the artefact shows up on the
+        # "My storage" page too (the custom doc_ids transform path already
+        # saves there — see bp_to_custom_template_skill). Non-fatal: the
+        # artefact itself is already persisted above.
+        try:
+            from app.services.investor_storage_service import (
+                get_investor_storage_service,
+            )
+
+            await get_investor_storage_service().upload_file(
+                investor_id=investor_id,
+                filename=filename,
+                binary_content=bytes(content),
+                kind="artefact",
+                source="agent_transform",
+                created_by="agent",
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(
+                "Transform artefact %s saved, but mirroring to investor "
+                "storage failed: %s",
+                artefact_id,
+                exc,
+            )
         return rec
 
     async def _record_artefact(
