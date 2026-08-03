@@ -112,9 +112,14 @@ export function BPVisibilitySelector({ bpId }: Props) {
     }
   };
 
+  // Matches the resolved button exactly (28px / text-xs / rounded-sm) so the
+  // header doesn't reflow when visibility loads.
   if (loading) {
     return (
-      <div className="inline-flex items-center gap-1.5 px-3 py-2 border border-border rounded-lg text-xs text-ink-faint">
+      <div
+        className="inline-flex items-center gap-1.5 px-2.5 border border-border rounded-sm text-xs text-ink-faint"
+        style={{ height: 28 }}
+      >
         <Loader2 className="w-3.5 h-3.5 animate-spin" /> Visibility…
       </div>
     );
@@ -130,9 +135,14 @@ export function BPVisibilitySelector({ bpId }: Props) {
         onClick={() => setOpen((o) => !o)}
         disabled={updating}
         title={`Visibility: ${meta.label} — ${meta.description}`}
-        className={`inline-flex items-center gap-1.5 px-3 py-2 border rounded-lg text-sm font-medium transition-colors disabled:opacity-60 ${meta.btn}`}
+        // Fixed 28px height / text-xs / rounded-sm to match the Investor Pack
+        // and plan-menu buttons beside it. It previously sized itself from
+        // py-2 + text-sm (~38px) with rounded-lg, so it stood ~10px taller and
+        // visibly rounder than its neighbours.
+        className={`inline-flex items-center gap-1.5 px-2.5 border rounded-sm text-xs font-medium transition-colors disabled:opacity-60 ${meta.btn}`}
+        style={{ height: 28 }}
       >
-        <Eye className="w-4 h-4" />
+        <Eye className="w-3.5 h-3.5" />
         <span>{meta.label}</span>
       </button>
 
