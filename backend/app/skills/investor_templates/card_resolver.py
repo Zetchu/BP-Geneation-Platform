@@ -34,9 +34,33 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-__all__ = ["CardIndex", "build_index", "resolve"]
+__all__ = ["CardIndex", "build_index", "resolve", "ascii_safe"]
 
 _NON_ALNUM = re.compile(r"[^a-z0-9]+")
+
+# Typographic → ASCII fallbacks. Generated artefacts travel through CSV
+# exports, ANSI-mode Excel and other legacy tooling that mangles anything
+# beyond ASCII into mojibake ("·" → "Â·", "—" → "â€”"). Artefacts are
+# working documents, not typography — trade the pretty punctuation for
+# text that survives every viewer.
+_ASCII_MAP = {
+    "·": "|",   # ·
+    "–": "-",   # –
+    "—": "-",   # —
+    "…": "...", # …
+    "‘": "'", "’": "'",   # ‘ ’
+    "“": '"', "”": '"',   # “ ”
+    " ": " ",   # nbsp
+    "•": "-",   # •
+    "→": "->",  # →
+    "×": "x",   # ×
+}
+_ASCII_TRANS = str.maketrans(_ASCII_MAP)
+
+
+def ascii_safe(text: str) -> str:
+    """Replace common typographic characters with ASCII equivalents."""
+    return (text or "").translate(_ASCII_TRANS)
 
 
 def _norm(s: str) -> str:
@@ -98,8 +122,15 @@ def resolve(
     sources: Sequence[Tuple[str, str]],
     *,
     allow_tab_fallback: bool = True,
+    content_keywords: Sequence[str] = (),
 ) -> Optional[str]:
-    """Best available content for a template section, or None."""
+    """Best available content for a template section, or None.
+
+    `content_keywords` is a last-resort widening: when no title matches,
+    scan card CONTENT for the keywords and return the card that mentions
+    them most (min 3 hits). Lets "Risks" evidence resolve from a plan that
+    discusses risks inside e.g. its Financials tab.
+    """
     pairs = [(_norm(t), _norm(c)) for t, c in sources]
 
     # 1 — exact
@@ -126,5 +157,17 @@ def resolve(
             entries = idx.by_tab.get(tab)
             if entries:
                 return idx._richest(entries)
+
+    # 5 — content-keyword scan across the whole plan
+    if content_keywords:
+        best, best_hits = None, 0
+        for contents in idx.by_card.values():
+            for content in contents:
+                lowered = content.lower()
+                hits = sum(lowered.count(k.lower()) for k in content_keywords)
+                if hits > best_hits:
+                    best, best_hits = content, hits
+        if best is not None and best_hits >= 3:
+            return best
 
     return None

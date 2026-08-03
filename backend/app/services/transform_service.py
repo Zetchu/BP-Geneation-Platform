@@ -82,8 +82,15 @@ class TransformService:
             return None
         investor = await get_investor_service().get_investor(investor_id)
 
-        # Render
-        content = template["render_fn"](bp, investor)
+        # Render — the scorecard additionally gets AI-suggested scores so
+        # the sheet doesn't arrive with an empty score column (the investor
+        # overwrites any cell; failure to score is non-fatal).
+        render_kwargs: Dict[str, Any] = {}
+        if template_id == "scorecard":
+            scores = await self._suggest_axis_scores(bp)
+            if scores:
+                render_kwargs["suggested_scores"] = scores
+        content = template["render_fn"](bp, investor, **render_kwargs)
         if not isinstance(content, (bytes, bytearray)):
             raise RuntimeError("Template did not return bytes")
 
@@ -133,6 +140,53 @@ class TransformService:
                 exc,
             )
         return rec
+
+    async def _suggest_axis_scores(self, bp: Dict[str, Any]) -> Optional[Dict[int, int]]:
+        """One-shot LLM pass suggesting a 0-10 score per scorecard axis.
+
+        Uses the same evidence the template will print, so the suggested
+        score and the evidence column always agree. Returns {axis_no:
+        score} or None on any failure — the scorecard then ships with an
+        empty score column exactly as before.
+        """
+        try:
+            from app.services.tagging_service import _call_kimi_json
+            from app.skills.investor_templates.scorecard_template import AXES
+            from app.skills.investor_templates.card_resolver import build_index, resolve
+
+            idx = build_index(bp)
+            lines = []
+            for n, (label, _w, sources, keywords) in enumerate(AXES, start=1):
+                evidence = resolve(idx, sources, content_keywords=keywords)
+                snippet = (evidence or "").strip()[:800] or "(no evidence found)"
+                lines.append(f"### Axis {n}: {label}\n{snippet}")
+            result = await _call_kimi_json(
+                system_prompt=(
+                    "You are a seed-stage investment analyst. For each axis you are "
+                    "given evidence extracted from a business plan. Score each axis "
+                    "from 0 (very weak / absent) to 10 (exceptional), judging ONLY "
+                    "the evidence shown. Use null when there is no evidence to "
+                    "judge. Respond with JSON only: "
+                    '{"scores": {"1": <0-10 or null>, ..., "10": <0-10 or null>}}'
+                ),
+                user_prompt="\n\n".join(lines),
+            )
+            raw = (result or {}).get("scores") or {}
+            scores: Dict[int, int] = {}
+            for k, v in raw.items():
+                if v is None:
+                    continue
+                try:
+                    n = int(k)
+                    s = int(round(float(v)))
+                except (TypeError, ValueError):
+                    continue
+                if 1 <= n <= len(AXES) and 0 <= s <= 10:
+                    scores[n] = s
+            return scores or None
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Scorecard score suggestion failed (non-fatal): %s", exc)
+            return None
 
     async def _record_artefact(
         self,
