@@ -162,6 +162,11 @@ export interface Artefact {
   created_at: string;
   bp_id?: string | null;
   bp_title?: string | null;
+  /** Founder behind the source BP. An investor's artefacts span many
+   *  companies, so the plan title alone doesn't say whose deal it is. */
+  entrepreneur_id?: string | null;
+  entrepreneur_name?: string | null;
+  company?: string | null;
 }
 
 export async function listTemplates(): Promise<TemplateInfo[]> {

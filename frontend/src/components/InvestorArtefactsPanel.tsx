@@ -133,9 +133,23 @@ export function InvestorArtefactsPanel({
                       <div className="text-ink font-medium truncate">
                         {a.title}
                       </div>
+                      {/* Whose deal this is, not just which template made
+                          it — the artefact list spans every company the
+                          investor has transformed. */}
                       <div className="text-[10px] text-ink-faint truncate">
                         {a.template_label}
                         {a.bp_title && <> · from {a.bp_title}</>}
+                        {(a.company || a.entrepreneur_name) && (
+                          <>
+                            {' · '}
+                            <span className="text-ink-subtle">
+                              {a.company || a.entrepreneur_name}
+                            </span>
+                            {a.company && a.entrepreneur_name && (
+                              <> ({a.entrepreneur_name})</>
+                            )}
+                          </>
+                        )}
                       </div>
                     </div>
                     <button

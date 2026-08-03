@@ -188,14 +188,23 @@ class TransformService:
     async def list_artefacts(self, investor_id: str) -> List[Dict[str, Any]]:
         if not neo4j_conn.is_connected():
             return []
+        # Also resolve the founder behind the source BP. An investor
+        # accumulates artefacts across many companies, so "Deal Scorecard —
+        # plan" on its own doesn't say whose deal it is. The
+        # (:Entrepreneur)-[:HAS_BP]->(bp) edge is the same one
+        # visibility_service already depends on, so this is one extra hop
+        # rather than new schema.
         query = """
         MATCH (i:Investor {id: $investor_id, platform: $platform})
               -[:HAS_ARTEFACT]->(a:InvestorArtefact)
         OPTIONAL MATCH (a)-[:DERIVED_FROM]->(bp:BusinessPlan)
+        OPTIONAL MATCH (e:Entrepreneur {platform: $platform})-[:HAS_BP]->(bp)
         RETURN a.id AS id, a.template_id AS template_id, a.template_label AS template_label,
                a.filename AS filename, a.title AS title, a.mime AS mime, a.size AS size,
                toString(a.created_at) AS created_at,
-               bp.id AS bp_id, bp.title AS bp_title
+               bp.id AS bp_id, bp.title AS bp_title,
+               e.id AS entrepreneur_id, e.name AS entrepreneur_name,
+               e.company AS company
         ORDER BY a.created_at DESC
         """
         return await neo4j_conn.execute_query(

@@ -8,7 +8,7 @@
  */
 
 import { useEffect, useState, useCallback } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   Building2,
   Globe2,
@@ -48,7 +48,13 @@ export function InvestorWorkspacePage() {
   const [entrepreneurs, setEntrepreneurs] = useState<DiscoverableEntrepreneur[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState('');
-  const [tab, setTab] = useState<Tab>('entrepreneurs');
+  // Seeded from the URL so the AppBar's "Following" tab can deep-link here
+  // (?tab=following). Same pattern WorkspacePage uses for ?new=1.
+  const [searchParams] = useSearchParams();
+  const urlTab = searchParams.get('tab');
+  const [tab, setTab] = useState<Tab>(
+    urlTab === 'following' || urlTab === 'bps' ? urlTab : 'entrepreneurs',
+  );
 
   const refresh = useCallback(async () => {
     if (!investorId) return;
@@ -77,6 +83,15 @@ export function InvestorWorkspacePage() {
   useEffect(() => {
     refresh();
   }, [refresh]);
+
+  // Clicking "Following" in the AppBar while already on this page only
+  // changes the query string — the component never remounts, so the
+  // useState initialiser above wouldn't re-run.
+  useEffect(() => {
+    if (urlTab === 'following' || urlTab === 'bps' || urlTab === 'entrepreneurs') {
+      setTab(urlTab);
+    }
+  }, [urlTab]);
 
   if (loading) {
     return (

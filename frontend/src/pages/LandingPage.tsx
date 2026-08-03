@@ -105,11 +105,6 @@ export function LandingPage() {
             I'm an investor
             <ArrowUpRight className="w-3.5 h-3.5" />
           </Link>
-          <span className="hidden md:inline text-ink-faint" style={{ fontSize: 12, marginLeft: 12 }}>
-            <span className="kbd">⌘</span>{' '}
-            <span className="kbd">K</span>{' '}
-            open command bar anywhere
-          </span>
         </div>
 
         {/* ─── Inline product preview ───────────────────────────── */}

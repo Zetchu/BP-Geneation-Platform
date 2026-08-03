@@ -27,6 +27,7 @@ import {
   RefreshCw,
   Sparkle,
   Loader2,
+  Settings,
 } from 'lucide-react';
 import { HITLActions } from '../components/HITLActions';
 import { DataRoomPanel } from '../components/DataRoomPanel';
@@ -855,9 +856,12 @@ export function WorkspacePage() {
                   }}
                   className='inline-flex items-center justify-center bg-bg border border-border-strong hover:bg-bg-subtle text-ink-muted hover:text-ink rounded-sm transition-colors'
                   style={{ width: 28, height: 28 }}
-                  title='Business plan options'
+                  title='Business plan settings'
                 >
-                  <Pencil className='w-3.5 h-3.5' />
+                  {/* A gear, not a pencil: this menu is rename / teaser /
+                      discoverability / export / duplicate / delete — plan
+                      settings, not an edit action on the content. */}
+                  <Settings className='w-3.5 h-3.5' />
                 </button>
                 {showBPMenu && (
                   <div className='absolute right-0 mt-2 w-64 bg-bg-overlay border border-border rounded-lg shadow-lg z-40 p-2'>
