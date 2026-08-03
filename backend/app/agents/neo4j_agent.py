@@ -715,7 +715,9 @@ class Neo4jAgent(BaseAgent):
                    title: c.title,
                    content_md: c.content_md,
                    layout: COALESCE(c.layout, 'full'),
-                   order_index: c.order_index
+                   order_index: c.order_index,
+                   review_state: c.review_state,
+                   review_kind: c.review_kind
                }) AS cards
         ORDER BY t.order_index
         """

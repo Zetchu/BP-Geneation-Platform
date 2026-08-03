@@ -19,6 +19,8 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill, Border, Side
 from openpyxl.utils import get_column_letter
 
+from app.skills.investor_templates.card_resolver import build_index, resolve
+
 
 # Axes: (label, weight 0-1, evidence sources [(tab, card), ...])
 AXES: List[Tuple[str, float, List[Tuple[str, str]]]] = [
@@ -94,7 +96,7 @@ def render_scorecard(bp: Dict[str, Any], investor: Optional[Dict[str, Any]] = No
         cell.alignment = Alignment(horizontal="left", vertical="top", wrap_text=True)
         cell.fill = PatternFill("solid", fgColor="EEEEEE")
 
-    cards_by_loc = _flatten_cards(bp)
+    card_index = build_index(bp)
 
     # Axes (rows 5..14)
     for i, (label, weight, sources) in enumerate(AXES, start=5):
@@ -102,7 +104,7 @@ def render_scorecard(bp: Dict[str, Any], investor: Optional[Dict[str, Any]] = No
         ws.cell(row=i, column=2, value=label).alignment = Alignment(wrap_text=True, vertical="top")
         ws.cell(row=i, column=3, value=weight).number_format = "0%"
         ws.cell(row=i, column=4, value=None)  # investor fills in
-        evidence = _first_match(cards_by_loc, sources) or "(investor to write — no matching card)"
+        evidence = resolve(card_index, sources) or "(investor to write — no matching card)"
         ev_cell = ws.cell(row=i, column=5, value=_clip(evidence, 600))
         ev_cell.alignment = Alignment(wrap_text=True, vertical="top")
 
@@ -144,27 +146,8 @@ def render_scorecard(bp: Dict[str, Any], investor: Optional[Dict[str, Any]] = No
 # ─── helpers ────────────────────────────────────────────────────────────
 
 
-def _flatten_cards(bp: Dict[str, Any]) -> Dict[Tuple[str, str], str]:
-    out: Dict[Tuple[str, str], str] = {}
-    for tab in bp.get("tabs", []):
-        tab_name = (tab.get("name") or "").strip().lower()
-        for card in tab.get("cards", []):
-            title = (card.get("title") or "").strip().lower()
-            content = (card.get("content_md") or "").strip()
-            if content:
-                out[(tab_name, title)] = content
-    return out
-
-
-def _first_match(
-    cards: Dict[Tuple[str, str], str],
-    sources: List[Tuple[str, str]],
-) -> Optional[str]:
-    for tab, card in sources:
-        v = cards.get((tab.lower(), card.lower()))
-        if v:
-            return v
-    return None
+# Card lookup lives in card_resolver — with exact (tab, card) matching only
+# 1 of these 18 evidence sources resolved against a real BP.
 
 
 def _clip(text: str, n: int) -> str:

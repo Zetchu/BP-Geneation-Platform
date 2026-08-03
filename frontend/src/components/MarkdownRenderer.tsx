@@ -67,36 +67,28 @@ const components: Components = {
     />
   ),
 
-  // Code blocks with syntax highlighting
-  code: ({ className, children, ...props }) => {
-    const isInline = !className;
-    if (isInline) {
-      return (
-        <code
-          className="px-1.5 py-0.5 bg-bg-muted text-ink rounded text-[0.85em] font-mono"
-          {...props}
-        >
-          {children}
-        </code>
-      );
-    }
-    // Block code — rehype-highlight adds language classes. Code blocks stay
-    // deliberately dark (the highlight.js theme targets a dark ground).
-    return (
-      <code
-        className={`${className || ''} block overflow-x-auto p-4 text-[#e7e5e4] text-sm leading-relaxed`}
-        {...props}
-      >
-        {children}
-      </code>
-    );
-  },
+  // Inline vs block is decided in CSS by position (`.markdown-renderer pre >
+  // code` vs a bare `code`), NOT here.
+  //
+  // react-markdown v9 dropped the `inline` prop, and the obvious replacement
+  // — "no className means inline" — is wrong: rehype-highlight only assigns a
+  // class when the fence declares a language, so a BARE fence (```) and true
+  // inline code both arrive with className === null. Agent-written ASCII org
+  // charts use bare fences, so they were being painted with the inline chip
+  // style inside the dark <pre>: grey chips, dark text, black ground.
+  //
+  // Passing className straight through keeps hljs's `language-*` hooks intact.
+  code: ({ className, children, ...props }) => (
+    <code className={className} {...props}>
+      {children}
+    </code>
+  ),
 
   // Warm ink (#1a1714), not neutral black — a cool black block on a warm
-  // stone card reads as a foreign object. The <pre> owns the background so
-  // there's exactly one; the border gives it an edge against the card.
+  // stone card reads as a foreign object. The <pre> owns the background and
+  // the horizontal scroll so wide ASCII diagrams and tables never wrap.
   pre: ({ children }) => (
-    <pre className="my-4 rounded-lg overflow-hidden bg-[#1a1714] border border-[#2a2521]">
+    <pre className="my-4 rounded-lg bg-[#1a1714] border border-[#2a2521] overflow-x-auto thin-scroll">
       {children}
     </pre>
   ),
