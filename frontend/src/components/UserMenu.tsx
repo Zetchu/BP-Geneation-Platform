@@ -5,7 +5,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronDown, LogOut, Loader2, Settings } from 'lucide-react';
+import { ChevronDown, LogOut, Loader2, Home } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 
 export function UserMenu() {
@@ -86,7 +86,7 @@ export function UserMenu() {
             }}
             className="w-full flex items-center gap-2 px-3 py-1.5 text-[12px] text-ink-muted hover:text-ink hover:bg-bg-muted rounded transition-colors"
           >
-            <Settings className="w-3.5 h-3.5" />
+            <Home className="w-3.5 h-3.5" />
             Go to home
           </button>
           <button

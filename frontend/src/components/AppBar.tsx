@@ -10,7 +10,6 @@
 
 import { ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Bell } from 'lucide-react';
 import { useAuth, type Role } from '../contexts/AuthContext';
 import { Logo } from './Logo';
 import { Avatar } from './Avatar';
@@ -51,10 +50,7 @@ export function AppBar({ right, bare = false }: Props) {
           <span className="mx-4 h-4 w-px bg-border" aria-hidden />
           <nav className="flex gap-1 text-[13px]">
             {tabs.map((t) => {
-              // `match` may be a path prefix (`/investor`) or a fragment to
-              // include (`/storage`). Use `includes` so nested paths like
-              // `/investor/:id/storage` light up the Storage tab.
-              const active = location.pathname.includes(t.match);
+              const active = t.isActive(location);
               return (
                 <Link
                   key={t.label}
@@ -88,15 +84,9 @@ export function AppBar({ right, bare = false }: Props) {
 
       <div className="ml-auto flex items-center gap-3">
         {right}
-        <button
-          type="button"
-          className="inline-flex items-center justify-center text-ink-muted hover:text-ink hover:bg-bg-muted rounded-md transition-colors"
-          style={{ width: 28, height: 28 }}
-          title="Notifications (coming soon)"
-          aria-label="Notifications"
-        >
-          <Bell className="w-3.5 h-3.5" />
-        </button>
+        {/* No notifications bell: there is no notification system to hang off
+            it (no Notification node/service/route, and follow requests emit no
+            event). A control that can never do anything is worse than none. */}
         {user ? (
           <div className="flex items-center gap-2">
             <Avatar
@@ -130,19 +120,52 @@ export function AppBar({ right, bare = false }: Props) {
 
 // ─── helpers ─────────────────────────────────────────────────────────
 
-function navTabsFor(persona: Role, profileId?: string | null) {
+interface NavTab {
+  label: string;
+  to: string;
+  /** Explicit predicate rather than a substring match — Discover and
+   *  Following share a pathname and differ only by query string, and the old
+   *  `pathname.includes('/investor')` test also lit Discover up while you
+   *  were on `/investor/:id/storage`. */
+  isActive: (loc: { pathname: string; search: string }) => boolean;
+}
+
+function navTabsFor(persona: Role, profileId?: string | null): NavTab[] {
   if (persona === 'investor') {
+    const home = profileId ? `/investor/${profileId}` : '/app';
+    const onStorage = (l: { pathname: string }) => l.pathname.includes('/storage');
+    const onFollowing = (l: { search: string }) =>
+      new URLSearchParams(l.search).get('tab') === 'following';
     return [
-      { label: 'Discover', to: profileId ? `/investor/${profileId}` : '/app', match: '/investor' },
-      { label: 'Storage', to: profileId ? `/investor/${profileId}/storage` : '/app', match: '/storage' },
-      { label: 'Following', to: profileId ? `/investor/${profileId}` : '/app', match: '/__following__' },
-      { label: 'Settings', to: '/app', match: '/__settings__' },
+      {
+        label: 'Discover',
+        to: home,
+        isActive: (l) =>
+          l.pathname.startsWith('/investor') && !onStorage(l) && !onFollowing(l),
+      },
+      {
+        label: 'Storage',
+        to: profileId ? `/investor/${profileId}/storage` : '/app',
+        isActive: onStorage,
+      },
+      {
+        // The Following tab already exists on the Discover page; it just had
+        // no way to be selected from the URL.
+        label: 'Following',
+        to: `${home}?tab=following`,
+        isActive: (l) => l.pathname.startsWith('/investor') && onFollowing(l),
+      },
     ];
   }
+  // Entrepreneur: "Plans" and "Data Room" both pointed at /app/entrepreneur —
+  // the page you were already on — and "Settings" at a page that doesn't
+  // exist. The home page IS the plans list, and the Data Room lives inside a
+  // workspace because it needs a bpId.
   return [
-    { label: 'Workspace', to: '/app/entrepreneur', match: '/app/entrepreneur' },
-    { label: 'Plans', to: '/app/entrepreneur', match: '/__plans__' },
-    { label: 'Data Room', to: '/app/entrepreneur', match: '/__dataroom__' },
-    { label: 'Settings', to: '/app', match: '/__settings__' },
+    {
+      label: 'Workspace',
+      to: '/app/entrepreneur',
+      isActive: (l) => l.pathname.startsWith('/app/entrepreneur'),
+    },
   ];
 }

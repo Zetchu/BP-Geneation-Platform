@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { CopilotChat } from '@copilotkit/react-ui';
 import {
   ArrowLeft,
@@ -27,6 +27,7 @@ import {
   RefreshCw,
   Sparkle,
   Loader2,
+  Settings,
 } from 'lucide-react';
 import { HITLActions } from '../components/HITLActions';
 import { DataRoomPanel } from '../components/DataRoomPanel';
@@ -49,6 +50,7 @@ import {
   deleteBusinessPlan,
   getConversations,
   getConversation,
+  getLatestConversation,
   createConversation,
   deleteConversation,
   updateConversationTitle,
@@ -92,6 +94,10 @@ export function WorkspacePage() {
     bpId?: string;
   }>();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  // "New plan" entry intent (?new=1 from the home page) — skips the
+  // resume-latest-draft redirect and opens the create dialog instead.
+  const wantsNewPlan = searchParams.get('new') === '1';
   const { user } = useAuth();
 
   // Smart back: prefer browser history when available (so returning
@@ -311,13 +317,24 @@ export function WorkspacePage() {
   // conversation for a different BP (shouldn't happen, but be safe), we
   // drop it instead of seeding it into this BP's chat.
   useEffect(() => {
-    if (!bpId || !convStorageKey) return;
+    if (!bpId || !convStorageKey || !entrepreneurId) return;
     const savedConvId = sessionStorage.getItem(convStorageKey);
-    if (!savedConvId) return;
     let alive = true;
     (async () => {
       try {
-        const convData = await getConversation(savedConvId);
+        let convData: (Conversation & { messages: Message[] }) | null = null;
+        if (savedConvId) {
+          convData = await getConversation(savedConvId);
+        } else {
+          // Cold load (fresh browser session): no saved pointer, but the
+          // backend may still have this BP's conversations — resume the
+          // most recent one so the founder doesn't lose context. The
+          // latest endpoint returns metadata only, so fetch the full
+          // conversation (with messages) once we know its id.
+          const latest = await getLatestConversation(entrepreneurId, bpId);
+          if (!latest?.id || !alive) return;
+          convData = await getConversation(latest.id);
+        }
         if (!alive) return;
         // Backend tracks each conversation's business_plan_id. If we got
         // back a stale pointer to a different BP's conversation, discard.
@@ -327,6 +344,10 @@ export function WorkspacePage() {
           sessionStorage.removeItem(convStorageKey);
           setCurrentConversationId(null);
           return;
+        }
+        if (!savedConvId && convData.id) {
+          // Adopt the resumed conversation so the copilot continues it.
+          setCurrentConversationId(convData.id);
         }
         const messages = convData.messages || [];
         const displayMessages = messages.filter(
@@ -345,7 +366,7 @@ export function WorkspacePage() {
     return () => {
       alive = false;
     };
-  }, [bpId, convStorageKey]);
+  }, [bpId, convStorageKey, entrepreneurId]);
 
   // Load entrepreneur data — guarded against stale fetches when the user
   // switches BPs faster than the network responds.
@@ -369,6 +390,11 @@ export function WorkspacePage() {
           if (!alive) return;
           setBusinessPlan(bpData);
           setPendingChanges(pending);
+        } else if (wantsNewPlan) {
+          // "New plan" intent (?new=1): don't resume the latest draft —
+          // open the create dialog so the founder names a fresh plan.
+          if (!alive) return;
+          setShowNewBPForm(true);
         } else if (
           entrepreneurData.business_plans &&
           entrepreneurData.business_plans.length > 0
@@ -390,7 +416,7 @@ export function WorkspacePage() {
     return () => {
       alive = false;
     };
-  }, [entrepreneurId, bpId, navigate]);
+  }, [entrepreneurId, bpId, navigate, wantsNewPlan]);
 
   const handleAcceptAll = async () => {
     if (!entrepreneurId || !bpId) return;
@@ -830,9 +856,12 @@ export function WorkspacePage() {
                   }}
                   className='inline-flex items-center justify-center bg-bg border border-border-strong hover:bg-bg-subtle text-ink-muted hover:text-ink rounded-sm transition-colors'
                   style={{ width: 28, height: 28 }}
-                  title='Business plan options'
+                  title='Business plan settings'
                 >
-                  <Pencil className='w-3.5 h-3.5' />
+                  {/* A gear, not a pencil: this menu is rename / teaser /
+                      discoverability / export / duplicate / delete — plan
+                      settings, not an edit action on the content. */}
+                  <Settings className='w-3.5 h-3.5' />
                 </button>
                 {showBPMenu && (
                   <div className='absolute right-0 mt-2 w-64 bg-bg-overlay border border-border rounded-lg shadow-lg z-40 p-2'>

@@ -20,7 +20,6 @@ import {
   Check,
   X,
   Briefcase,
-  Upload,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { getEntrepreneur, getBPTags } from '../services/api';
@@ -248,17 +247,10 @@ export function EntrepreneurHomePage() {
 
   return (
     <div className="min-h-screen bg-bg-subtle thin-scroll">
-      <AppBar
-        right={
-          <button
-            type="button"
-            className="inline-flex items-center gap-1.5 rounded-sm bg-bg border border-border-strong hover:bg-bg-subtle text-ink"
-            style={{ height: 26, padding: '0 8px', fontSize: 12, fontWeight: 500 }}
-          >
-            <Upload className="w-3 h-3" /> Data Room
-          </button>
-        }
-      />
+      {/* No Data Room action here: it had no onClick, and couldn't work from
+          this page anyway — DataRoomPanel needs a bpId, so the Data Room lives
+          in the workspace sidebar once a plan is open. */}
+      <AppBar />
 
       {/* Hero strip */}
       <section
@@ -309,7 +301,7 @@ export function EntrepreneurHomePage() {
               )}
               <button
                 type="button"
-                onClick={() => navigate(`/workspace/${entrepreneurId}`)}
+                onClick={() => navigate(`/workspace/${entrepreneurId}?new=1`)}
                 className="inline-flex items-center gap-1.5 rounded-sm bg-ink text-bg hover:opacity-90 transition-opacity"
                 style={{
                   height: 32,
@@ -415,7 +407,7 @@ export function EntrepreneurHomePage() {
           {filteredBPs.length === 0 ? (
             <EmptyBPs
               hasAny={bps.length > 0}
-              onCreate={() => navigate(`/workspace/${entrepreneurId}`)}
+              onCreate={() => navigate(`/workspace/${entrepreneurId}?new=1`)}
             />
           ) : (
             <div className="flex flex-col gap-2.5">
