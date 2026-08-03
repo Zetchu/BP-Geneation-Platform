@@ -62,7 +62,12 @@ bp_agent_studio/
 ```bash
 cd backend
 source venv/bin/activate
-uvicorn app.main:app --reload --port 8000
+# The reload excludes are load-bearing: exports write into bp-sandbox/ and
+# data-room/ under backend/, and without the excludes the file watcher
+# restarts uvicorn mid-export, silently killing the in-memory job.
+uvicorn app.main:app --reload --port 8000 \
+  --reload-exclude 'bp-sandbox/*' --reload-exclude 'bp_sandbox/*' \
+  --reload-exclude 'data-room/*' --reload-exclude 'investor-artefacts/*'
 ```
 
 ### Frontend

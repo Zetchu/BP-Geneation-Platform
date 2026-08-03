@@ -355,10 +355,16 @@ async def run_investor_pack_job(job: ExportJob) -> None:
                 job, "excel_running",
                 f"Iterating from previous sandbox ({Path(seed_from).name})", 12,
             )
+        async def _excel_progress(step: str, pct: int) -> None:
+            # Liveness during the minutes-long agent phase — without this the
+            # UI sits at "Preparing Excel sandbox" and looks stuck.
+            await _emit(job, "excel_running", step, pct)
+
         excel_result = await generate_excel_for_bp(
             bp_id=job.bp_id,
             bp_state=bp_state,
             seed_from_py_path=seed_from,
+            progress_cb=_excel_progress,
         )
         if not excel_result.success or not excel_result.xlsx_path:
             # Still save whatever we have and proceed to Word/PDF — partial pack
@@ -446,6 +452,39 @@ async def run_investor_pack_job(job: ExportJob) -> None:
         job.error = f"{type(e).__name__}: {e}"
         job.finished_at = datetime.now(timezone.utc)
         await _emit(job, "failed", "Export failed", job.progress, error=job.error)
+
+
+async def fail_stale_running_jobs() -> int:
+    """Mark persisted jobs stuck in a non-terminal status as failed.
+
+    Export jobs run as in-memory asyncio tasks; a backend restart (deploy,
+    crash, dev auto-reload) kills them silently while their persisted row
+    stays 'excel_running' forever — the UI then polls a job that can never
+    finish. Called once on startup, when by definition no live job exists.
+    Returns the number of jobs reconciled.
+    """
+    from app.agents.neo4j_agent import PLATFORM
+    from app.core.neo4j_db import neo4j_conn
+
+    try:
+        rows = await neo4j_conn.execute_query(
+            """
+            MATCH (j:ExportJob {platform: $platform})
+            WHERE NOT j.status IN ['complete', 'failed']
+            SET j.status = 'failed',
+                j.error = 'Backend restarted while the export was running — start a new export.',
+                j.finished_at = $now
+            RETURN count(j) AS n
+            """,
+            {"platform": PLATFORM, "now": datetime.now(timezone.utc).isoformat()},
+        )
+        n = rows[0]["n"] if rows else 0
+        if n:
+            logger.warning(f"[export] marked {n} stale running job(s) as failed after restart")
+        return n
+    except Exception as e:
+        logger.warning(f"[export] stale-job reconciliation failed: {e}")
+        return 0
 
 
 def enqueue_investor_pack(bp_id: str, entrepreneur_id: Optional[str] = None) -> ExportJob:

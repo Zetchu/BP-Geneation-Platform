@@ -262,7 +262,12 @@ async def _llm_review(
 
     try:
         from openai import AsyncOpenAI
-        client = AsyncOpenAI(api_key=api_key, base_url=settings.deep_agent_api_base or settings.kimi_api_base)
+        client = AsyncOpenAI(
+            api_key=api_key,
+            base_url=settings.deep_agent_api_base or settings.kimi_api_base,
+            timeout=120.0,
+            max_retries=1,
+        )
         # Kimi K2.5 enforces temperature=0.6 when thinking is disabled.
         # We must use chat temperature here (0.6) — analysis temp (1.0)
         # requires thinking mode, which breaks the JSON contract we want.
@@ -509,6 +514,10 @@ def _get_editor_model() -> BaseChatModel:
         temperature=settings.kimi_chat_temperature,
         extra_body={"thinking": {"type": "disabled"}},
         parallel_tool_calls=False,
+        # A single stalled call must not hang the export job for the SDK's
+        # 600s default — fail fast and let the agent loop recover.
+        timeout=180,
+        max_retries=2,
     )
 
 
@@ -522,6 +531,7 @@ async def generate_excel_for_bp(
     seed_from_py_path: Optional[str] = None,
     max_iterations: int = 5,
     recursion_limit: int = 200,
+    progress_cb: Optional[Any] = None,
 ) -> BPExcelIterationResult:
     """Run the full sandbox-iterated Excel generation for a single BP.
 
@@ -536,9 +546,21 @@ async def generate_excel_for_bp(
         max_iterations: Cap on review rounds. Each round is one complete
                   agent-driven edit+execute+review cycle.
         recursion_limit: LangGraph recursion limit for the editor agent.
+        progress_cb: Optional async callable `(step: str, progress: int)`
+                  invoked at coarse milestones (agent start, each review
+                  round) so callers can surface liveness to users during
+                  the minutes-long agent phase. Failures are swallowed.
     """
     svc = get_excel_sandbox_service()
     svc.prepare(bp_id, seed_from_py_path=seed_from_py_path)
+
+    async def _progress(step: str, pct: int) -> None:
+        if progress_cb is None:
+            return
+        try:
+            await progress_cb(step, pct)
+        except Exception:  # noqa: BLE001 — liveness must never break the job
+            pass
 
     rounds: List[ReviewRound] = []
     iteration_counter = {"n": 0}
@@ -547,6 +569,10 @@ async def generate_excel_for_bp(
     async def review_callback() -> Dict[str, Any]:
         iteration_counter["n"] += 1
         iteration = iteration_counter["n"]
+        await _progress(
+            f"Excel model: review round {iteration}/{max_iterations}",
+            min(15 + iteration * 5, 40),
+        )
         edits_since = svc.edits_since_review(bp_id)
         logger.warning(
             f"[bp-excel-iter:{bp_id}] review_callback START iter={iteration} "
@@ -678,7 +704,11 @@ async def generate_excel_for_bp(
             logger.warning(
                 f"[bp-excel-iter:{bp_id}] starting editor agent (invocation 1)"
             )
+            await _progress("Excel model: agent building the workbook", 14)
         else:
+            await _progress(
+                f"Excel model: refining (attempt {agent_invocations + 1})", 16,
+            )
             prompt_text = _build_retry_prompt(latest_review, attempt=agent_invocations)
             logger.warning(
                 f"[bp-excel-iter:{bp_id}] agent exited without approval — "
