@@ -309,7 +309,7 @@ export function EntrepreneurHomePage() {
               )}
               <button
                 type="button"
-                onClick={() => navigate(`/workspace/${entrepreneurId}`)}
+                onClick={() => navigate(`/workspace/${entrepreneurId}?new=1`)}
                 className="inline-flex items-center gap-1.5 rounded-sm bg-ink text-bg hover:opacity-90 transition-opacity"
                 style={{
                   height: 32,
@@ -415,7 +415,7 @@ export function EntrepreneurHomePage() {
           {filteredBPs.length === 0 ? (
             <EmptyBPs
               hasAny={bps.length > 0}
-              onCreate={() => navigate(`/workspace/${entrepreneurId}`)}
+              onCreate={() => navigate(`/workspace/${entrepreneurId}?new=1`)}
             />
           ) : (
             <div className="flex flex-col gap-2.5">
