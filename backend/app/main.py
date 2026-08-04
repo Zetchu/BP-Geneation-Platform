@@ -60,6 +60,14 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.warning(f"Could not ensure vector index (non-fatal): {e}")
 
+    # Export jobs are in-memory tasks — any job still marked running in the
+    # DB after a restart is an orphan; fail it so the UI stops waiting on it.
+    try:
+        from app.services.bp_export_service import fail_stale_running_jobs
+        await fail_stale_running_jobs()
+    except Exception as e:
+        logger.warning(f"Stale export-job reconciliation failed (non-fatal): {e}")
+
     # Wire neo4j_agent events → WebSocket for live UI updates
     neo4j_agent = get_neo4j_agent()
     ws_service = get_websocket_service()

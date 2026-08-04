@@ -319,7 +319,7 @@ export function EntrepreneurHomePage() {
           <div
             className="grid border-t border-border"
             style={{
-              gridTemplateColumns: 'repeat(4, 1fr)',
+              gridTemplateColumns: 'repeat(3, 1fr)',
               marginTop: 28,
               paddingTop: 20,
             }}
@@ -352,13 +352,6 @@ export function EntrepreneurHomePage() {
                     : ''
               }
               highlight={stats.pendingCount > 0}
-            />
-            <Stat
-              n={String(
-                Object.values(tagsByBp).reduce((acc, t) => acc + t.length, 0),
-              )}
-              label="Tags applied"
-              sub="across all BPs"
             />
           </div>
         </div>

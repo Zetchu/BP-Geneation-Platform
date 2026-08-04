@@ -21,6 +21,7 @@ sandbox. This is intentional for token economy and template integrity.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from typing import List, Optional
@@ -246,13 +247,35 @@ def _make_excel_sandbox_tools(
                     "hint": "Fix the syntax error before re-running.",
                 }, indent=2)
 
-            res = svc.execute(
-                bp_id,
-                company_name=company_name,
-                currency=currency,
-                start_year=start_year,
-                projection_years=projection_years,
-            )
+            # Run the sandbox module OFF the event loop with a hard timeout.
+            # The generated code is agent-written: a slow or looping model
+            # must never freeze the whole backend (svc.execute imports and
+            # runs it in-process). On timeout the worker thread keeps
+            # running to completion in the background, but the loop and the
+            # agent are unblocked and the agent gets a clear error to act on.
+            try:
+                res = await asyncio.wait_for(
+                    asyncio.to_thread(
+                        svc.execute,
+                        bp_id,
+                        company_name=company_name,
+                        currency=currency,
+                        start_year=start_year,
+                        projection_years=projection_years,
+                    ),
+                    timeout=120.0,
+                )
+            except asyncio.TimeoutError:
+                return json.dumps({
+                    "success": False,
+                    "stage": "execute",
+                    "error": "execution timed out after 120s",
+                    "hint": (
+                        "The sandbox code ran too long — look for an "
+                        "accidental loop or an excessive projection range, "
+                        "fix it, then execute again."
+                    ),
+                }, indent=2)
             svc.note_execute(bp_id)
             payload = res.as_dict()
             executes_pending = svc.executes_since_review(bp_id)
